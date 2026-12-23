@@ -4,10 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SportPredicts - Partidos por Hora</title>
+<meta name="description" content="Todos los próximos partidos de fútbol ordenados por hora.">
+<meta property="og:title" content="SportPredicts">
+<meta property="og:description" content="Todos los próximos partidos de fútbol ordenados por hora.">
+<meta property="og:image" content="img/icono-512.png">
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="nuevo.css?v=16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<meta name="theme-color" content="#020617">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center">
 
@@ -38,7 +46,13 @@
             <span>⏰</span> Partidos por Hora
         </a>
 
-        <a href="partidos.html?liga=PD&historial=true" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition">📜 Historial</a>
+        <a href="pronosticos.html" data-nav="pronosticos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>🎯</span> Pronósticos
+        </a>
+        <a href="rachas.html" data-nav="rachas.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>📊</span> Rachas
+        </a>
+        <a href="partidos.html?historial=true" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition">📜 Historial</a>
         <a href="calculadora.html" class="nav-item px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold transition mx-1">🧮 Calculadora & EV</a>
         <a href="planes.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition text-sky-400">💎 Planes</a>
     </nav>
@@ -56,8 +70,14 @@
     <a href="index.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">🏠 Inicio</a>
     <a href="competiciones.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">🏆 Competiciones</a>
     <a href="partidos-hora.html" class="py-2.5 px-3 rounded-xl bg-slate-800 text-emerald-400 font-bold transition flex items-center gap-2.5">⏰ Partidos por Hora</a>
+    <a href="pronosticos.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">🎯</span> Pronósticos
+    </a>
+    <a href="rachas.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">📊</span> Rachas
+    </a>
     <a href="calculadora.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-amber-300 font-bold">🧮 Calculadora & EV</a>
-    <a href="partidos.html?liga=PD&historial=true" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">📜 Historial</a>
+    <a href="partidos.html?historial=true" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">📜 Historial</a>
     <a href="planes.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-sky-400 font-bold">💎 Planes</a>
 
     <div class="border-t border-slate-800 my-2 pt-3 flex flex-col gap-2">
@@ -90,16 +110,19 @@
         </a>
     </div>
 
-    <!-- Controles y Filtros (Stake para calcular beneficio en las tarjetas) -->
+    <!-- Controles y Filtros -->
+    <!-- Días y búsqueda -->
+    <div id="dias-hora" class="flex gap-2 overflow-x-auto pb-1"></div>
+    <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-guardados" onclick="SP.alternarGuardados(this)" aria-pressed="false" class="bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-bold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                <span>⭐</span> Guardados
+            </button>
+            <input id="buscar-equipo" type="search" placeholder="Buscar equipo" aria-label="Buscar equipo" oninput="SP.buscar(this.value)" class="w-36 bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2 outline-none focus:border-emerald-500">
+    </div>
+
     <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/60 border border-slate-800 p-3.5 rounded-2xl">
         <div class="text-xs text-emerald-400 font-semibold" id="estado">
             🟢 Sincronizando agenda global...
-        </div>
-
-        <div class="flex items-center gap-2">
-            <span class="text-xs text-slate-400 font-semibold">Stake:</span>
-            <input type="number" id="input-stake" value="10" min="1" max="10000" oninput="cargarVistaGlobalHoras()" class="w-20 bg-slate-950 border border-slate-800 text-white text-xs font-bold rounded-xl px-3 py-2 text-center outline-none focus:border-emerald-500">
-            <span class="text-xs text-slate-400 font-bold">€</span>
         </div>
     </div>
 
@@ -140,8 +163,14 @@
     </div>
 </div>
 
-<script src="app.js?v=50"></script>
+<script src="escudos.js?v=2"></script>
+<script src="coeficientes.js?v=5"></script>
+<script src="modelo.js?v=9"></script>
+<script src="nuevo.js?v=28"></script>
+<script src="app.js?v=69"></script>
 <script>
+function abrirModalAuth(modo) { abrirSpAuthModal(modo === 'registro'); }
+
 function toggleMenuMovil() {
     const menu = document.getElementById('menu-movil');
     if (menu) menu.classList.toggle('hidden');
@@ -224,8 +253,6 @@ async function ejecutarSpAuth() {
 async function cargarVistaGlobalHoras() {
     const contenedorLista = document.getElementById('lista-global-horas-page');
     const estadoEl = document.getElementById('estado');
-    const inputStake = document.getElementById('input-stake');
-    const stake = Math.min(Math.max(parseFloat(inputStake?.value) || 10, 1), 10000);
 
     if (!contenedorLista) return;
 
@@ -237,6 +264,15 @@ async function cargarVistaGlobalHoras() {
         return;
     }
 
+    // Los que ya han empezado siguen en la lista, con su marcador, hasta que terminan.
+    await SP.vivo.mira(await SP.crudos('TODAS'), pintarVistaGlobalHoras);
+    pintarVistaGlobalHoras();
+}
+
+function pintarVistaGlobalHoras() {
+    const contenedorLista = document.getElementById('lista-global-horas-page');
+    const estadoEl = document.getElementById('estado');
+    const estatico = dbEstatica;
     let todos = [];
     let globalIndex = 0;
     for (const [codigoLiga, lista] of Object.entries(estatico.ligas)) {
@@ -244,8 +280,8 @@ async function cargarVistaGlobalHoras() {
             const nombreLiga = INFO_LIGAS[codigoLiga]?.nombre || codigoLiga;
             lista.forEach((p, idx) => {
                 const analizado = analizarPartido(p, globalIndex++);
-                if (analizado && analizado.fecha.getTime() > Date.now()) {
-                    todos.push({ ...analizado, nombreLigaCompeticion: nombreLiga });
+                if (analizado && SP.vivo.enLista(analizado)) {
+                    todos.push({ ...analizado, ligaCodigo: codigoLiga, nombreLigaCompeticion: nombreLiga });
                 }
             });
         }
@@ -265,7 +301,7 @@ async function cargarVistaGlobalHoras() {
     if (estadoEl) estadoEl.textContent = `🟢 Motor V5 activo — ${todos.length} partido(s) globales disponibles`;
 
     // Renderizamos usando exactamente la función tarjetaPartido() con los escudos y diseño completo
-    contenedorLista.innerHTML = todos.map(p => tarjetaPartido(p, stake)).join('');
+    SP.listaHora(todos, (xs) => { contenedorLista.innerHTML = xs.length ? xs.map(p => tarjetaPartido(p)).join('') : '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-slate-400 text-center text-sm">No hay partidos con estos filtros.</div>'; });
 }
 
 document.addEventListener('DOMContentLoaded', () => {

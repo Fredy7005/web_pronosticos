@@ -4,10 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SportPredicts - Historial y Pronósticos</title>
+<meta name="description" content="Próximos partidos y resultados por liga, con probabilidades y cuotas.">
+<meta property="og:title" content="SportPredicts">
+<meta property="og:description" content="Próximos partidos y resultados por liga, con probabilidades y cuotas.">
+<meta property="og:image" content="img/icono-512.png">
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="nuevo.css?v=16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<meta name="theme-color" content="#020617">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center">
 
@@ -38,7 +46,13 @@
             <span>⏰</span> Partidos por Hora
         </a>
 
-        <a href="partidos.html?liga=PD&historial=true" data-nav="historial" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition">📜 Historial</a>
+        <a href="pronosticos.html" data-nav="pronosticos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>🎯</span> Pronósticos
+        </a>
+        <a href="rachas.html" data-nav="rachas.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>📊</span> Rachas
+        </a>
+        <a href="partidos.html?historial=true" data-nav="historial" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition">📜 Historial</a>
         <a href="calculadora.html" class="nav-item px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold transition mx-1">🧮 Calculadora & EV</a>
         <a href="planes.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition text-sky-400">💎 Planes</a>
     </nav>
@@ -62,10 +76,16 @@
   <a href="partidos-hora.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-emerald-400 font-bold">
     <span class="text-base">⏰</span> Partidos por Hora
 </a>
+    <a href="pronosticos.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">🎯</span> Pronósticos
+    </a>
+    <a href="rachas.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">📊</span> Rachas
+    </a>
     <a href="calculadora.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-amber-300 font-bold">
         <span class="text-base">🧮</span> Calculadora de Cuotas & EV
     </a>
-    <a href="partidos.html?liga=PD&historial=true" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+    <a href="partidos.html?historial=true" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
         <span class="text-base">📜</span> Historial
     </a>
     <a href="planes.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-sky-400 font-bold">
@@ -102,6 +122,7 @@
         <!-- Selector exclusivo de Ligas para el Historial -->
         <div id="selector-liga-historial-container" class="flex items-center gap-2">
             <select id="select-liga-historial" onchange="cambiarLigaHistorial(this.value)" class="bg-slate-900 border border-slate-700 text-emerald-400 text-xs font-bold rounded-xl px-3 py-2 outline-none focus:border-emerald-500 cursor-pointer">
+                <option value="TODAS">🌍 Todas las ligas</option>
                 <option value="PD">🇪🇸 La Liga</option>
                 <option value="SD">🇪🇸 Segunda División</option>
                 <option value="PL">🇬🇧 Premier League</option>
@@ -125,6 +146,17 @@
                 <option value="JPN">🇯🇵 J1 League</option>
                 <option value="KOR">🇰🇷 K League 1</option>
                 <option value="AUS">🇦🇺 A-League</option>
+                <option value="E2">League One 🏴󠁧󠁢󠁥󠁮󠁧󠁿</option>
+                <option value="E3">League Two 🏴󠁧󠁢󠁥󠁮󠁧󠁿</option>
+                <option value="EC">National League 🏴󠁧󠁢󠁥󠁮󠁧󠁿</option>
+                <option value="I2">Serie B 🇮🇹</option>
+                <option value="D2">2. Bundesliga 🇩🇪</option>
+                <option value="F2">Ligue 2 🇫🇷</option>
+                <option value="G1">Super League 🇬🇷</option>
+                <option value="SC0">Premiership 🏴󠁧󠁢󠁳󠁣󠁴󠁿</option>
+                <option value="SC1">Championship Escocia 🏴󠁧󠁢󠁳󠁣󠁴󠁿</option>
+                <option value="SC2">League One Escocia 🏴󠁧󠁢󠁳󠁣󠁴󠁿</option>
+                <option value="SC3">League Two Escocia 🏴󠁧󠁢󠁳󠁣󠁴󠁿</option>
             </select>
         </div>
     </div>
@@ -140,12 +172,27 @@
                 <span>💎</span> Top (EV+)
             </button>
         </div>
+    </div>
 
-        <div class="flex items-center gap-2">
-            <span class="text-xs text-slate-400 font-semibold">Stake:</span>
-            <input type="number" id="input-stake" value="10" min="1" max="10000" oninput="actualizarSimulacion()" class="w-20 bg-slate-950 border border-slate-800 text-white text-xs font-bold rounded-xl px-3 py-2 text-center outline-none focus:border-emerald-500">
-            <span class="text-xs text-slate-400 font-bold">€</span>
-        </div>
+    <!-- Controles añadidos -->
+    <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-guardados" onclick="SP.alternarGuardados(this)" aria-pressed="false" class="bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-bold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                <span>⭐</span> Guardados
+            </button>
+            <input id="buscar-equipo" type="search" placeholder="Buscar equipo" aria-label="Buscar equipo" oninput="SP.buscar(this.value)" class="w-36 bg-slate-950 border border-slate-800 text-white text-xs rounded-xl px-3 py-2 outline-none focus:border-emerald-500">
+            <a id="enlace-liga" href="liga.html?liga=PD" class="bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-bold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5"><span>📈</span> Clasificación</a>
+    </div>
+
+    <!-- Filtros del historial -->
+    <div id="filtros-historial" class="hidden flex items-center gap-2 flex-wrap">
+            <select id="filtro-jornada" aria-label="Jornada" onchange="filtrarHistorial('jornada', this.value)" class="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 outline-none focus:border-emerald-500 font-semibold cursor-pointer"></select>
+            <select aria-label="Resultado del pronóstico" onchange="filtrarHistorial('acierto', this.value)" class="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 outline-none focus:border-emerald-500 font-semibold cursor-pointer">
+                <option value="">Acertados y fallados</option>
+                <option value="si">✅ Favorito acertado</option>
+                <option value="no">❌ Favorito fallado</option>
+            </select>
+            <input type="date" aria-label="Fecha" onchange="filtrarHistorial('fecha', this.value)" style="color-scheme:dark" class="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 outline-none focus:border-emerald-500 font-semibold cursor-pointer">
+            <button type="button" onclick="limpiarFiltrosHistorial()" class="bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-300 text-xs font-bold px-3.5 py-2 rounded-xl transition">Quitar filtros</button>
     </div>
 
     <!-- Estado del Motor -->
@@ -191,8 +238,73 @@
 </div>
 
 <!-- Script Principal -->
-<script src="app.js?v=46"></script>
+<script src="escudos.js?v=2"></script>
+<script src="coeficientes.js?v=5"></script>
+<script src="modelo.js?v=9"></script>
+<script src="nuevo.js?v=28"></script>
+<script src="app.js?v=69"></script>
 <script>
+function abrirModalAuth(modo) { abrirSpAuthModal(modo === 'registro'); }
+
+let spModoRegistro = false;
+
+function abrirSpAuthModal(esRegistro) {
+    spModoRegistro = esRegistro;
+    const modal = document.getElementById('sp-auth-modal');
+    const title = document.getElementById('sp-auth-title');
+    const sub = document.getElementById('sp-auth-subtitle');
+    const btn = document.getElementById('sp-auth-submit');
+    const sw = document.getElementById('sp-auth-switch');
+    const err = document.getElementById('sp-auth-error');
+
+    err.classList.add('hidden');
+    if (esRegistro) {
+        title.innerText = 'Crear Cuenta Gratis';
+        sub.innerText = 'Regístrate en segundos para guardar tus pronósticos.';
+        btn.innerText = '📝 Registrarse';
+        sw.innerText = '¿Ya tienes cuenta? Inicia Sesión';
+    } else {
+        title.innerText = 'Iniciar Sesión';
+        sub.innerText = 'Accede a tu cuenta de SportPredicts V5.';
+        btn.innerText = '🔑 Entrar';
+        sw.innerText = '¿No tienes cuenta? Regístrate gratis';
+    }
+    modal.classList.remove('hidden');
+}
+
+function cerrarSpAuthModal() {
+    document.getElementById('sp-auth-modal').classList.add('hidden');
+}
+
+function cambiarModoSpAuth() {
+    abrirSpAuthModal(!spModoRegistro);
+}
+
+async function ejecutarSpAuth() {
+    const email = document.getElementById('sp-auth-email').value.trim();
+    const pass = document.getElementById('sp-auth-pass').value;
+    const err = document.getElementById('sp-auth-error');
+    err.classList.add('hidden');
+
+    if (!email || pass.length < 6) {
+        err.innerText = 'Introduce un correo válido y una contraseña de al menos 6 caracteres.';
+        err.classList.remove('hidden');
+        return;
+    }
+
+    try {
+        if (spModoRegistro) {
+            await firebase.auth().createUserWithEmailAndPassword(email, pass);
+        } else {
+            await firebase.auth().signInWithEmailAndPassword(email, pass);
+        }
+        cerrarSpAuthModal();
+    } catch (e) {
+        err.innerText = e.message || 'Error al autenticar. Verifica tus datos.';
+        err.classList.remove('hidden');
+    }
+}
+
 function cambiarLigaHistorial(codigoLiga) {
     window.location.href = `partidos.html?liga=${codigoLiga}&historial=true`;
 }
@@ -220,8 +332,10 @@ window.addEventListener('resize', reubicarAuthContainer);
 document.addEventListener('DOMContentLoaded', () => {
     reubicarAuthContainer();
     const params = new URLSearchParams(window.location.search);
-    const ligaParam = params.get('liga') || 'PD';
+    const ligaParam = params.get('liga') || (params.get('historial') === 'true' ? 'TODAS' : 'PD');
     
+    const enlaceLiga = document.getElementById('enlace-liga');
+    if (enlaceLiga) enlaceLiga.href = ligaParam !== 'TODAS' && SP.tieneStats(ligaParam) ? `liga.html?liga=${ligaParam}` : 'competiciones.html';
     const selectHistorial = document.getElementById('select-liga-historial');
     if (selectHistorial) {
         selectHistorial.value = ligaParam;

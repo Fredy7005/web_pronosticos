@@ -4,10 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SportPredicts - Todas las Competiciones</title>
+<meta name="description" content="Todas las ligas de SportPredicts.">
+<meta property="og:title" content="SportPredicts">
+<meta property="og:description" content="Todas las ligas de SportPredicts.">
+<meta property="og:image" content="img/icono-512.png">
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="nuevo.css?v=16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<meta name="theme-color" content="#020617">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center">
 
@@ -40,7 +48,13 @@
         <a href="partidos-hora.html" class="nav-item px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 font-bold transition flex items-center gap-1.5 border border-emerald-500/30">
             <span>⏰</span> Partidos por Hora
         </a>
-        <a href="partidos.html?liga=PD&historial=true" data-nav="partidos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5">
+        <a href="pronosticos.html" data-nav="pronosticos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>🎯</span> Pronósticos
+        </a>
+        <a href="rachas.html" data-nav="rachas.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>📊</span> Rachas
+        </a>
+        <a href="partidos.html?historial=true" data-nav="partidos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5">
             <span>📜</span> Historial
         </a>
         <a href="calculadora.html" data-nav="calculadora.html" class="nav-item px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold transition flex items-center gap-1.5 mx-1">
@@ -70,10 +84,16 @@
     <a href="partidos-hora.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-emerald-400 font-bold">
         <span class="text-base">⏰</span> Partidos por Hora
     </a>
+    <a href="pronosticos.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">🎯</span> Pronósticos
+    </a>
+    <a href="rachas.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">📊</span> Rachas
+    </a>
     <a href="calculadora.html" data-nav="calculadora.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-amber-300 font-bold">
         <span class="text-base">🧮</span> Calculadora de Cuotas & EV
     </a>
-    <a href="partidos.html?liga=PD&historial=true" data-nav="partidos.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+    <a href="partidos.html?historial=true" data-nav="partidos.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
         <span class="text-base">📜</span> Historial
     </a>
     <a href="planes.html" data-nav="planes.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-emerald-400 font-bold">
@@ -109,7 +129,7 @@
         <!-- 1. La Liga -->
         <div onclick="window.location.href='partidos.html?liga=PD'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/laliga.png" alt="La Liga" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/PD.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">La Liga 🇪🇸</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Análisis IA y valor esperado.</p>
@@ -120,7 +140,7 @@
         <!-- 2. Segunda División -->
         <div onclick="window.location.href='partidos.html?liga=SD'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/laliga2.png" alt="Segunda" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/SD.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Segunda División 🇪🇸</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Liga Hypermotion.</p>
@@ -131,7 +151,7 @@
         <!-- 3. Premier League -->
         <div onclick="window.location.href='partidos.html?liga=PL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/premier.png" alt="Premier" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/PL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Premier League 🇬🇧</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Predicciones y mercados.</p>
@@ -142,7 +162,7 @@
         <!-- 4. Champions League -->
         <div onclick="window.location.href='partidos.html?liga=CL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/champions.png" alt="Champions" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/CL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Champions League ⭐</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Máxima competición europea.</p>
@@ -153,7 +173,7 @@
         <!-- 5. Serie A -->
         <div onclick="window.location.href='partidos.html?liga=SA'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/serie_a.png" alt="Serie A" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/SA.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Serie A 🇮🇹</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Análisis táctico y goles.</p>
@@ -164,7 +184,7 @@
         <!-- 6. Bundesliga -->
         <div onclick="window.location.href='partidos.html?liga=BL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/bundesliga.png" alt="Bundesliga" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/BL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Bundesliga 🇩🇪</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Alemania y goles.</p>
@@ -175,7 +195,7 @@
         <!-- 7. Ligue 1 -->
         <div onclick="window.location.href='partidos.html?liga=L1'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/ligue1.png" alt="Ligue 1" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/L1.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Ligue 1 🇫🇷</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Campeonato francés.</p>
@@ -186,7 +206,7 @@
         <!-- 8. Europa League -->
         <div onclick="window.location.href='partidos.html?liga=EL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/europa.png" alt="Europa" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/EL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Europa League 🇪🇺</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">UEFA Europa League.</p>
@@ -197,7 +217,7 @@
         <!-- 9. Conference League -->
         <div onclick="window.location.href='partidos.html?liga=ECL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/conference.png" alt="Conference" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/ECL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Conference League 🇪🇺</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">UEFA Conference.</p>
@@ -208,7 +228,7 @@
         <!-- 10. Eredivisie -->
         <div onclick="window.location.href='partidos.html?liga=ED'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/eredivisie.png" alt="Eredivisie" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/ED.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Eredivisie 🇳🇱</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Países Bajos.</p>
@@ -219,7 +239,7 @@
         <!-- 11. Primeira Liga -->
         <div onclick="window.location.href='partidos.html?liga=PPL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/primeiraliga.png" alt="Portugal" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/PPL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Primeira Liga 🇵🇹</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Portugal.</p>
@@ -230,7 +250,7 @@
         <!-- 12. Championship -->
         <div onclick="window.location.href='partidos.html?liga=ELC'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/championship.png" alt="Championship" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/ELC.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Championship 🇬🇧</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Segunda Inglaterra.</p>
@@ -241,7 +261,7 @@
         <!-- 13. MLS -->
         <div onclick="window.location.href='partidos.html?liga=MLS'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/mls.png" alt="MLS" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/MLS.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">MLS 🇺🇸</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Estados Unidos.</p>
@@ -252,7 +272,7 @@
         <!-- 14. Brasileirão -->
         <div onclick="window.location.href='partidos.html?liga=BR'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/brasil.png" alt="Brasil" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/BR.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Brasileirão 🇧🇷</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Brasil.</p>
@@ -263,7 +283,7 @@
         <!-- 15. Liga MX -->
         <div onclick="window.location.href='partidos.html?liga=MX'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/mx.png" alt="Mexico" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/MX.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Liga MX 🇲🇽</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">México.</p>
@@ -274,7 +294,7 @@
         <!-- 16. Argentina -->
         <div onclick="window.location.href='partidos.html?liga=ARG'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/argentina.png" alt="Argentina" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/ARG.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Argentina 🇦🇷</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Liga Profesional.</p>
@@ -285,7 +305,7 @@
         <!-- 17. Jupiler Pro League -->
         <div onclick="window.location.href='partidos.html?liga=BEL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/jupiler.png" alt="Belgica" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/BEL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Jupiler Pro League 🇧🇪</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Bélgica.</p>
@@ -296,7 +316,7 @@
         <!-- 18. Süper Lig -->
         <div onclick="window.location.href='partidos.html?liga=TUR'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/superlig.png" alt="Turquia" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/TUR.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Süper Lig 🇹🇷</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Turquía.</p>
@@ -307,7 +327,7 @@
         <!-- 19. Copa Libertadores -->
         <div onclick="window.location.href='partidos.html?liga=COL'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/libertadores.png" alt="Libertadores" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/COL.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Copa Libertadores 🏆</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">CONMEBOL.</p>
@@ -318,7 +338,7 @@
         <!-- 20. Primera División (Chile) -->
         <div onclick="window.location.href='partidos.html?liga=URU'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/ligachile.png" alt="Chile" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/URU.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Primera División 🇨🇱</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Chile.</p>
@@ -329,7 +349,7 @@
         <!-- 21. J1 League -->
         <div onclick="window.location.href='partidos.html?liga=JPN'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/jleague.png" alt="Japon" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/JPN.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">J1 League 🇯🇵</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Japón.</p>
@@ -340,7 +360,7 @@
         <!-- 22. K League 1 -->
         <div onclick="window.location.href='partidos.html?liga=KOR'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/kleague.png" alt="Corea" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/KOR.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">K League 1 🇰🇷</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Corea del Sur.</p>
@@ -351,10 +371,132 @@
         <!-- 23. A-League -->
         <div onclick="window.location.href='partidos.html?liga=AUS'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
             <div class="flex items-start gap-3">
-                <img src="Logos Competiciones/a_league.png" alt="Australia" class="w-8 h-8 object-contain bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+                <img src="img/ligas/AUS.webp?v=1" alt="" class="lg-l">
                 <div>
                     <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">A-League 🇦🇺</h3>
                     <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Australia.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <!-- Ligas añadidas -->
+        <div onclick="window.location.href='partidos.html?liga=E2'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/E2.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">League One 🏴󠁧󠁢󠁥󠁮󠁧󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Tercera inglesa.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=E3'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/E3.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">League Two 🏴󠁧󠁢󠁥󠁮󠁧󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Cuarta inglesa.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=EC'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/EC.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">National League 🏴󠁧󠁢󠁥󠁮󠁧󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Quinta inglesa.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=I2'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/I2.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Serie B 🇮🇹</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Segunda italiana.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=D2'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/D2.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">2. Bundesliga 🇩🇪</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Segunda alemana.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=F2'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/F2.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Ligue 2 🇫🇷</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Segunda francesa.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=G1'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/G1.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Super League 🇬🇷</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Grecia.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=SC0'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/SC0.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Premiership 🏴󠁧󠁢󠁳󠁣󠁴󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Escocia.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=SC1'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/SC1.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">Championship Escocia 🏴󠁧󠁢󠁳󠁣󠁴󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Segunda escocesa.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=SC2'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/SC2.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">League One Escocia 🏴󠁧󠁢󠁳󠁣󠁴󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Tercera escocesa.</p>
+                </div>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
+        </div>
+
+        <div onclick="window.location.href='partidos.html?liga=SC3'" class="liga-btn bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 p-4 rounded-2xl cursor-pointer transition flex flex-col justify-between gap-3 group">
+            <div class="flex items-start gap-3">
+                <img src="img/ligas/SC3.webp?v=1" alt="" class="lg-l">
+                <div>
+                    <h3 class="font-bold text-white text-xs sm:text-sm group-hover:text-emerald-400 transition">League Two Escocia 🏴󠁧󠁢󠁳󠁣󠁴󠁿</h3>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Cuarta escocesa.</p>
                 </div>
             </div>
             <span class="text-[11px] text-slate-400 group-hover:text-white font-semibold transition pt-2 border-t border-slate-800/80">Ver partidos →</span>
@@ -383,7 +525,11 @@
     </div>
 </div>
 
-<script src="app.js?v=44"></script>
+<script src="escudos.js?v=2"></script>
+<script src="coeficientes.js?v=5"></script>
+<script src="modelo.js?v=9"></script>
+<script src="nuevo.js?v=28"></script>
+<script src="app.js?v=69"></script>
 <script>
 function toggleMenuMovil() {
     const menu = document.getElementById('menu-movil');

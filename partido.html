@@ -4,10 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SportPredicts - Detalle del Partido</title>
+<meta name="description" content="Análisis de un partido: resultado, goles, córners, tarjetas, tiros y jugadores.">
+<meta property="og:title" content="SportPredicts">
+<meta property="og:description" content="Análisis de un partido: resultado, goles, córners, tarjetas, tiros y jugadores.">
+<meta property="og:image" content="img/icono-512.png">
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="nuevo.css?v=16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<meta name="theme-color" content="#020617">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center">
 
@@ -35,7 +43,13 @@
         <a href="partidos-hora.html" class="nav-item px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 font-bold transition flex items-center gap-1.5 border border-emerald-500/30">
             <span>⏰</span> Partidos por Hora
         </a>
-        <a href="partidos.html?liga=PD&historial=true" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition">📜 Historial</a>
+        <a href="pronosticos.html" data-nav="pronosticos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>🎯</span> Pronósticos
+        </a>
+        <a href="rachas.html" data-nav="rachas.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>📊</span> Rachas
+        </a>
+        <a href="partidos.html?historial=true" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition">📜 Historial</a>
         <a href="calculadora.html" class="nav-item px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold transition mx-1">🧮 Calculadora & EV</a>
         <a href="planes.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition text-sky-400">💎 Planes</a>
     </nav>
@@ -53,8 +67,14 @@
     <a href="index.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">🏠 Inicio</a>
     <a href="competiciones.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">🏆 Competiciones</a>
     <a href="partidos-hora.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-emerald-400 font-bold">⏰ Partidos por Hora</a>
+    <a href="pronosticos.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">🎯</span> Pronósticos
+    </a>
+    <a href="rachas.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">📊</span> Rachas
+    </a>
     <a href="calculadora.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-amber-300 font-bold">🧮 Calculadora & EV</a>
-    <a href="partidos.html?liga=PD&historial=true" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">📜 Historial</a>
+    <a href="partidos.html?historial=true" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">📜 Historial</a>
     <a href="planes.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-sky-400 font-bold">💎 Planes</a>
 
     <div class="border-t border-slate-800 my-2 pt-3 flex flex-col gap-2">
@@ -112,8 +132,14 @@
 </div>
 
 <!-- Script Principal de la Plataforma -->
-<script src="app.js?v=53"></script>
+<script src="escudos.js?v=2"></script>
+<script src="coeficientes.js?v=5"></script>
+<script src="modelo.js?v=9"></script>
+<script src="nuevo.js?v=28"></script>
+<script src="app.js?v=69"></script>
 <script>
+function abrirModalAuth(modo) { abrirSpAuthModal(modo === 'registro'); }
+
 function toggleMenuMovil() {
     const menu = document.getElementById('menu-movil');
     if (menu) menu.classList.toggle('hidden');
@@ -188,7 +214,7 @@ async function ejecutarSpAuth() {
         cerrarSpAuthModal();
     } catch (e) {
         err.innerText = e.message || 'Error al autenticar. Verifica tus datos.';
-        err.classList.add('hidden');
+        err.classList.remove('hidden');
     }
 }
 
@@ -196,35 +222,53 @@ async function ejecutarSpAuth() {
 async function inicializarPaginaPartido() {
     const params = new URLSearchParams(window.location.search);
     const ligaParam = params.get('liga') || 'PD';
-    const indexParam = parseInt(params.get('id')) || 0;
+    const idParam = params.get('id');
 
     const estatico = await cargarArchivoEstatico();
     const contenedor = document.getElementById('detalle-partido-container');
 
-    if (!estatico || !estatico.ligas || !estatico.ligas[ligaParam] || !estatico.ligas[ligaParam][indexParam]) {
+    let partidoBruto = await SP.buscarPartido(ligaParam, idParam);
+    if (partidoBruto && !partidoBruto.goles) { // marcador en directo; al terminar se rehace la página con lo que pasó
+        const crudo = partidoBruto.crudo;
+        await SP.vivo.mira([crudo], () => { if (SP.vivo.fin(crudo)) inicializarPaginaPartido(); });
+        partidoBruto = await SP.buscarPartido(ligaParam, idParam);
+    }
+    if (!partidoBruto) {
         if (contenedor) {
             contenedor.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">No se han encontrado los datos para este encuentro.</div>';
         }
         return;
     }
 
-    const partidoBruto = estatico.ligas[ligaParam][indexParam];
-    const partido = analizarPartido(partidoBruto, indexParam);
+    const partido = analizarPartido(partidoBruto, 0);
+    const M = await SP.mercados(partidoBruto); // probabilidades y frecuencias reales
     const nombreLiga = INFO_LIGAS[ligaParam]?.nombre || ligaParam;
     const iconoLiga = INFO_LIGAS[ligaParam]?.icono || '⚽';
 
-    if (!partido) return;
+    const cabeceraPartido = `
+        <!-- Cabecera del Partido -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col items-center text-center gap-3 shadow-xl">
+            ${SP.aLiga(ligaParam, `<span class="bg-slate-950 px-3 py-1 rounded-full text-xs font-bold text-emerald-400 border border-slate-800 flex items-center gap-1.5">${SP.logoLiga(ligaParam, 'lg-s')} ${nombreLiga}</span>`)}
+            <div class="flex items-center justify-center gap-6 sm:gap-10">${SP.aEquipo(partidoBruto, 'h', M.esc('h', 'esc-f'))}<span class="text-slate-500 font-black text-xs">VS</span>${SP.aEquipo(partidoBruto, 'a', M.esc('a', 'esc-f'))}</div>
+            <h1 class="text-xl sm:text-2xl font-black text-white">${SP.aEquipo(partidoBruto, 'h', esc(partidoBruto.local))} vs ${SP.aEquipo(partidoBruto, 'a', esc(partidoBruto.visitante))}</h1>
+            <span class="text-xs text-slate-400 font-semibold">📅 ${FECHA.format(new Date(partidoBruto.fecha))}</span>
+            ${partidoBruto.goles ? `<span class="text-3xl font-black text-white">${partidoBruto.goles.join(' - ')}</span>` : ''}
+            ${partidoBruto.goles ? `<div class="vivo-f">${SP.hueco(partidoBruto.id)}</div>` : SP.vivo.marca(partidoBruto.crudo, 'ficha', 'sp vivo-f')}
+            ${M.barra}
+            <div id="sp-atajos" class="sp atajos"></div>
+        </div>`;
+
+    if (!partido) {
+        contenedor.innerHTML = cabeceraPartido + '<div id="sp-analisis" class="sp"></div>';
+        SP.ficha(document.getElementById('sp-analisis'), idParam);
+        return;
+    }
 
     // Renderizamos la página dedicada con todos los acordeones avanzados solicitados
     contenedor.innerHTML = `
-        <!-- Cabecera del Partido -->
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col items-center text-center gap-3 shadow-xl">
-            <span class="bg-slate-950 px-3 py-1 rounded-full text-xs font-bold text-emerald-400 border border-slate-800 flex items-center gap-1.5">
-                <span>${iconoLiga}</span> ${nombreLiga}
-            </span>
-            <h1 class="text-xl sm:text-2xl font-black text-white">${partido.local} vs ${partido.visitante}</h1>
-            <span class="text-xs text-slate-400 font-semibold">📅 ${FECHA.format(partido.fecha)}</span>
-        </div>
+        ${cabeceraPartido}
+
+        ${M.destacado ? `<div class="flex flex-col gap-1.5"><span class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider px-1">Lo más destacado</span><div class="dests">${M.destacado}</div><p class="text-[11px] text-slate-500 px-1">La opción más probable de cada apartado, sin contar las casi seguras.</p></div>` : ''}
 
         <!-- SECCIÓN GRATIS -->
         <div class="flex flex-col gap-1.5">
@@ -242,31 +286,8 @@ async function inicializarPaginaPartido() {
                         <span id="arrow-goles" class="font-bold">▼</span>
                     </div>
                 </button>
-                <div id="content-goles" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-center">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS / MENOS 0.5</span>
-                        <span class="text-emerald-400 font-black text-xs">O: 95% | U: 5%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-center">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS / MENOS 1.5</span>
-                        <span class="text-emerald-400 font-black text-xs">O: 78% | U: 22%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-center">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS / MENOS 2.5</span>
-                        <span class="text-emerald-400 font-black text-xs">O: 55% | U: 45%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-center">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS / MENOS 3.5</span>
-                        <span class="text-emerald-400 font-black text-xs">O: 30% | U: 70%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-center">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS / MENOS 4.5</span>
-                        <span class="text-emerald-400 font-black text-xs">O: 12% | U: 88%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-center">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS / MENOS 5.5</span>
-                        <span class="text-emerald-400 font-black text-xs">O: 4% | U: 96%</span>
-                    </div>
+                <div id="content-goles" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
+                    ${M.L.goles || ''}
                 </div>
             </div>
         </div>
@@ -289,18 +310,19 @@ async function inicializarPaginaPartido() {
                     </div>
                 </button>
                 <div id="content-h2h" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-3 gap-3 text-center">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block mb-1">1 (${partido.local})</span>
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('1')}">
+                        <span class="text-[10px] text-slate-400 block mb-1">1 (${esc(partido.local)})</span>
                         <span class="font-black text-emerald-400 text-sm">${partido.cuotasOriginales?.local?.toFixed(2) || '-'}</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('X')}">
                         <span class="text-[10px] text-slate-400 block mb-1">X (Empate)</span>
                         <span class="font-black text-slate-200 text-sm">${partido.cuotasOriginales?.empate?.toFixed(2) || '-'}</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block mb-1">2 (${partido.visitante})</span>
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('2')}">
+                        <span class="text-[10px] text-slate-400 block mb-1">2 (${esc(partido.visitante)})</span>
                         <span class="font-black text-emerald-400 text-sm">${partido.cuotasOriginales?.visitante?.toFixed(2) || '-'}</span>
                     </div>
+                    ${M.L.h2h || ''}
                 </div>
             </div>
 
@@ -318,18 +340,19 @@ async function inicializarPaginaPartido() {
                     </div>
                 </button>
                 <div id="content-doble" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-3 gap-3 text-center text-xs">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('1X')}">
                         <span class="text-[10px] text-slate-400 block mb-1">1X (Local o Empate)</span>
-                        <span class="font-black text-emerald-400">82.4%</span>
+                        <span class="font-black text-emerald-400">${M.pc(M.d1x)}</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('X2')}">
                         <span class="text-[10px] text-slate-400 block mb-1">X2 (Empate o Visitante)</span>
-                        <span class="font-black text-amber-400">45.2%</span>
+                        <span class="font-black text-amber-400">${M.pc(M.dx2)}</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('12')}">
                         <span class="text-[10px] text-slate-400 block mb-1">12 (Local o Visitante)</span>
-                        <span class="font-black text-sky-400">76.8%</span>
+                        <span class="font-black text-sky-400">${M.pc(M.d12)}</span>
                     </div>
+                    ${M.L.doble || ''}
                 </div>
             </div>
 
@@ -347,14 +370,15 @@ async function inicializarPaginaPartido() {
                     </div>
                 </button>
                 <div id="content-btts" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 gap-3 text-center text-xs">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('si')}">
                         <span class="text-[10px] text-slate-400 block mb-1">SÍ (BTTS)</span>
-                        <span class="font-black text-emerald-400 text-sm">52.4%</span>
+                        <span class="font-black text-emerald-400 text-sm">${M.pc(M.btts)}</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 ${M.op('no')}">
                         <span class="text-[10px] text-slate-400 block mb-1">NO (BTTS)</span>
-                        <span class="font-black text-rose-400 text-sm">47.6%</span>
+                        <span class="font-black text-rose-400 text-sm">${M.pc(1 - M.btts)}</span>
                     </div>
+                    ${M.L.btts || ''}
                 </div>
             </div>
 
@@ -372,14 +396,76 @@ async function inicializarPaginaPartido() {
                     </div>
                 </button>
                 <div id="content-handicap" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 gap-3 text-center text-xs">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block mb-1">${partido.local} (-0.5)</span>
-                        <span class="font-black text-emerald-400">Cuota 1.95</span>
+                    ${M.L.handicap || ''}
+                </div>
+            </div>
+
+            <!-- Mercados añadidos -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-3">
+                <button onclick="toggleAcordeon('mitades')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-base">⏱️</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Primera y segunda parte</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block mb-1">${partido.visitante} (+0.5)</span>
-                        <span class="font-black text-sky-400">Cuota 1.85</span>
+                    <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>Resultado y goles</span>
+                        <span class="text-sky-400">💎</span>
+                        <span id="arrow-mitades" class="font-bold">▼</span>
                     </div>
+                </button>
+                <div id="content-mitades" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 gap-3 text-center text-xs">
+                    ${M.L.mitades || ''}
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-3">
+                <button onclick="toggleAcordeon('descanso')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-base">🔄</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Descanso / Final</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>9 opciones</span>
+                        <span class="text-sky-400">💎</span>
+                        <span id="arrow-descanso" class="font-bold">▼</span>
+                    </div>
+                </button>
+                <div id="content-descanso" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
+                    ${M.L.descanso || ''}
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-3">
+                <button onclick="toggleAcordeon('exacto')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-base">🔢</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Marcador exacto</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>Los más probables</span>
+                        <span class="text-sky-400">💎</span>
+                        <span id="arrow-exacto" class="font-bold">▼</span>
+                    </div>
+                </button>
+                <div id="content-exacto" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-3 sm:grid-cols-4 gap-3 text-center text-xs">
+                    ${M.L.exacto || ''}
+                </div>
+            </div>
+
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-3">
+                <button onclick="toggleAcordeon('margen')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-base">📏</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Margen de victoria</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>Por cuántos goles</span>
+                        <span class="text-sky-400">💎</span>
+                        <span id="arrow-margen" class="font-bold">▼</span>
+                    </div>
+                </button>
+                <div id="content-margen" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+                    ${M.L.margen || ''}
                 </div>
             </div>
 
@@ -388,27 +474,16 @@ async function inicializarPaginaPartido() {
                 <button onclick="toggleAcordeon('corners')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
                     <div class="flex items-center gap-2.5">
                         <span class="text-base">🚩</span>
-                        <span class="font-bold text-white text-xs sm:text-sm">Córners (+/- 5.5 a 11.5)</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Total de Córners</span>
                     </div>
                     <div class="flex items-center gap-2 text-slate-400 text-xs">
-                        <span>Líneas totales</span>
+                        <span>${M.nota('c')}</span>
                         <span class="text-sky-400">💎</span>
                         <span id="arrow-corners" class="font-bold">▼</span>
                     </div>
                 </button>
-                <div id="content-corners" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS DE 8.5 CÓRNERS</span>
-                        <span class="text-emerald-400 font-black text-xs">68.5%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS DE 9.5 CÓRNERS</span>
-                        <span class="text-emerald-400 font-black text-xs">54.2%</span>
-                    </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS DE 10.5 CÓRNERS</span>
-                        <span class="text-amber-400 font-black text-xs">38.0%</span>
-                    </div>
+                <div id="content-corners" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+                    ${M.L.corners}
                 </div>
             </div>
 
@@ -417,23 +492,34 @@ async function inicializarPaginaPartido() {
                 <button onclick="toggleAcordeon('tarjetas')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
                     <div class="flex items-center gap-2.5">
                         <span class="text-base">🟨</span>
-                        <span class="font-bold text-white text-xs sm:text-sm">Tarjetas (+/- 0.5 a 4.5)</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Total de Tarjetas</span>
                     </div>
                     <div class="flex items-center gap-2 text-slate-400 text-xs">
-                        <span>Amonestaciones</span>
+                        <span>${M.nota('y')}</span>
                         <span class="text-sky-400">💎</span>
                         <span id="arrow-tarjetas" class="font-bold">▼</span>
                     </div>
                 </button>
-                <div id="content-tarjetas" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS DE 3.5 TARJETAS</span>
-                        <span class="text-emerald-400 font-black text-xs">61.0%</span>
+                <div id="content-tarjetas" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+                    ${M.L.tarjetas}
+                </div>
+            </div>
+
+            <!-- 6b. Faltas -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-3">
+                <button onclick="toggleAcordeon('faltas')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-base">🛑</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Faltas</span>
                     </div>
-                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-800">
-                        <span class="text-[10px] text-slate-400 block font-bold mb-1">MÁS DE 4.5 TARJETAS</span>
-                        <span class="text-amber-400 font-black text-xs">42.5%</span>
+                    <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>${M.nota('f')}</span>
+                        <span class="text-sky-400">💎</span>
+                        <span id="arrow-faltas" class="font-bold">▼</span>
                     </div>
+                </button>
+                <div id="content-faltas" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+                    ${M.L.faltas}
                 </div>
             </div>
 
@@ -441,17 +527,17 @@ async function inicializarPaginaPartido() {
             <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg mb-3">
                 <button onclick="toggleAcordeon('paradas')" class="w-full p-4 flex justify-between items-center hover:bg-slate-800/60 transition">
                     <div class="flex items-center gap-2.5">
-                        <span class="text-base">🧤</span>
-                        <span class="font-bold text-white text-xs sm:text-sm">Paradas de portero y Tiros a puerta</span>
+                        <span class="text-base">👟</span>
+                        <span class="font-bold text-white text-xs sm:text-sm">Tiros y tiros a puerta</span>
                     </div>
                     <div class="flex items-center gap-2 text-slate-400 text-xs">
-                        <span>Estimación IA</span>
+                        <span>${M.nota('st')}</span>
                         <span class="text-sky-400">💎</span>
                         <span id="arrow-paradas" class="font-bold">▼</span>
                     </div>
                 </button>
-                <div id="content-paradas" class="hidden p-4 border-t border-slate-800 bg-slate-950 text-center text-slate-400 text-xs">
-                    Estimación de paradas clave y promedio de tiros a puerta de ambos guardametas.
+                <div id="content-paradas" class="hidden p-4 border-t border-slate-800 bg-slate-950 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+                    ${M.L.tiros}${M.L.totales}
                 </div>
             </div>
 
@@ -463,17 +549,25 @@ async function inicializarPaginaPartido() {
                         <span class="font-bold text-white text-xs sm:text-sm">Mercados por jugador</span>
                     </div>
                     <div class="flex items-center gap-2 text-slate-400 text-xs">
-                        <span>Tiros, tarjetas y faltas</span>
+                        <span>Goles, tiros, faltas y tarjetas</span>
                         <span class="text-sky-400">💎</span>
                         <span id="arrow-jugadores" class="font-bold">▼</span>
                     </div>
                 </button>
                 <div id="content-jugadores" class="hidden p-4 border-t border-slate-800 bg-slate-950 text-center text-slate-400 text-xs">
-                    Estadísticas individuales de disparos, asistencias y amonestaciones esperadas por jugador principal.
+                    Cargando jugadores...
                 </div>
             </div>
         </div>
+
+        <!-- SECCIÓN AÑADIDA: ANÁLISIS -->
+        <div class="flex flex-col gap-1.5 mt-2">
+            <span class="text-[10px] font-bold text-sky-400 uppercase tracking-wider px-1">Análisis del partido</span>
+            <div id="sp-analisis" class="sp"></div>
+        </div>
     `;
+    SP.ficha(document.getElementById('sp-analisis'), idParam);
+    SP.jugadores(document.getElementById('content-jugadores'), partidoBruto.crudo);
 }
 
 function toggleAcordeon(id) {

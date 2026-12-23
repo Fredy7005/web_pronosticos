@@ -4,10 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SportPredicts - Planes y Suscripciones</title>
+<meta name="description" content="Planes de SportPredicts.">
+<meta property="og:title" content="SportPredicts">
+<meta property="og:description" content="Planes de SportPredicts.">
+<meta property="og:image" content="img/icono-512.png">
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="nuevo.css?v=16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<meta name="theme-color" content="#020617">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center">
 
@@ -41,7 +49,13 @@
             <span>⏰</span> Partidos por Hora
         </a>
         <!-- CAMBIO 1: Enlace de Historial de PC corregido -->
-        <a href="partidos.html?liga=PD&historial=true" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5">
+        <a href="pronosticos.html" data-nav="pronosticos.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>🎯</span> Pronósticos
+        </a>
+        <a href="rachas.html" data-nav="rachas.html" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
+            <span>📊</span> Rachas
+        </a>
+        <a href="partidos.html?historial=true" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5">
             <span>📜</span> Historial
         </a>
         <a href="calculadora.html" data-nav="calculadora.html" class="nav-item px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold transition flex items-center gap-1.5 mx-1">
@@ -71,11 +85,17 @@
     <a href="partidos-hora.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-emerald-400 font-bold">
         <span class="text-base">⏰</span> Partidos por Hora
     </a>
+    <a href="pronosticos.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">🎯</span> Pronósticos
+    </a>
+    <a href="rachas.html" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+        <span class="text-base">📊</span> Rachas
+    </a>
     <a href="calculadora.html" data-nav="calculadora.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-amber-300 font-bold">
         <span class="text-base">🧮</span> Calculadora de Cuotas & EV
     </a>
     <!-- CAMBIO 2: Enlace de Historial Móvil corregido -->
-    <a href="partidos.html?liga=PD&historial=true" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
+    <a href="partidos.html?historial=true" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
         <span class="text-base">📜</span> Historial
     </a>
     <a href="planes.html" data-nav="planes.html" class="nav-item-movil py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5 text-emerald-400 font-bold">
@@ -159,7 +179,11 @@
     </div>
 </div>
 
-<script src="app.js?v=38"></script>
+<script src="escudos.js?v=2"></script>
+<script src="coeficientes.js?v=5"></script>
+<script src="modelo.js?v=9"></script>
+<script src="nuevo.js?v=28"></script>
+<script src="app.js?v=69"></script>
 <script>
 function toggleMenuMovil() {
     const menu = document.getElementById('menu-movil');

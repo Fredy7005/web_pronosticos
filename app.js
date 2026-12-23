@@ -18,7 +18,7 @@ const auth = firebase.auth();
 // ===================== CONFIGURACIÓN GENERAL =====================
 
 const UMBRAL_VALOR = 0.02;
-const MAX_PARTIDOS = 15;
+const MAX_PARTIDOS = 30;
 
 const INFO_LIGAS = {
   'PD':  { nombre: 'La Liga', icono: '🇪🇸' },
@@ -43,32 +43,18 @@ const INFO_LIGAS = {
   'URU': { nombre: 'Primera División Chile', icono: '🇨🇱' },
   'JPN': { nombre: 'J1 League', icono: '🇯🇵' },
   'KOR': { nombre: 'K League 1', icono: '🇰🇷' },
-  'AUS': { nombre: 'A-League', icono: '🇦🇺' }
-};
-
-const ESCUDOS_MANUALES = {
-  'alaves': './Logos Equipos/La Liga/alaves.png',
-  'athletic bilbao': './Logos Equipos/La Liga/athletic_club.png',
-  'athletic club': './Logos Equipos/La Liga/athletic_club.png',
-  'atletico madrid': './Logos Equipos/La Liga/atleti.png',
-  'barcelona': './Logos Equipos/La Liga/barcelona.png',
-  'real betis': './Logos Equipos/La Liga/betis.png',
-  'celta de vigo': './Logos Equipos/La Liga/celta.png',
-  'celta vigo': './Logos Equipos/La Liga/celta.png',
-  'deportivo de la coruna': './Logos Equipos/La Liga/deportivo.png',
-  'elche': './Logos Equipos/La Liga/elche.png',
-  'espanyol': './Logos Equipos/La Liga/espanyol.png',
-  'getafe': './Logos Equipos/La Liga/getafe.png',
-  'levante': './Logos Equipos/La Liga/levante.png',
-  'malaga': './Logos Equipos/La Liga/malaga.png',
-  'osasuna': './Logos Equipos/La Liga/osasuna.png',
-  'racing de santander': './Logos Equipos/La Liga/racing_santander.png',
-  'rayo vallecano': './Logos Equipos/La Liga/Rayo_vallecano.png',
-  'real madrid': './Logos Equipos/La Liga/real_madrid.png',
-  'real sociedad': './Logos Equipos/La Liga/real_sociedad.png',
-  'sevilla': './Logos Equipos/La Liga/sevilla.png',
-  'valencia': './Logos Equipos/La Liga/valencia.png',
-  'villarreal': './Logos Equipos/La Liga/villareal.png'
+  'AUS': { nombre: 'A-League', icono: '🇦🇺' },
+  'E2': { nombre: 'League One', icono: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  'E3': { nombre: 'League Two', icono: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  'EC': { nombre: 'National League', icono: '🏴󠁧󠁢󠁥󠁮󠁧󠁿' },
+  'I2': { nombre: 'Serie B', icono: '🇮🇹' },
+  'D2': { nombre: '2. Bundesliga', icono: '🇩🇪' },
+  'F2': { nombre: 'Ligue 2', icono: '🇫🇷' },
+  'G1': { nombre: 'Super League', icono: '🇬🇷' },
+  'SC0': { nombre: 'Premiership', icono: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' },
+  'SC1': { nombre: 'Championship Escocia', icono: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' },
+  'SC2': { nombre: 'League One Escocia', icono: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' },
+  'SC3': { nombre: 'League Two Escocia', icono: '🏴󠁧󠁢󠁳󠁣󠁴󠁿' }
 };
 
 let ligaActual = 'PD';
@@ -90,73 +76,36 @@ const FECHA = new Intl.DateTimeFormat('es-ES', {
 });
 const media = (arr) => arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : null;
 
-function buscarEscudo(nombre) {
-  if (!nombre) return 'https://cdn-icons-png.flaticon.com/512/53/53283.png';
-  const nombreLimpio = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-
-  for (const [equipo, ruta] of Object.entries(ESCUDOS_MANUALES)) {
-    if (nombreLimpio.includes(equipo) && ruta.trim() !== '') {
-      return encodeURI(ruta);
-    }
-  }
-  return 'https://cdn-icons-png.flaticon.com/512/53/53283.png';
-}
-
 // ===================== CAPA DE DATOS =====================
 
 async function cargarArchivoEstatico() {
   if (dbEstatica) return dbEstatica;
-
   try {
-    const res = await fetch(`datos-ligas.json?t=${Date.now()}`);
-    if (res.ok) {
-      const json = await res.json();
-      if (json && (json.ligas || Array.isArray(json))) {
-        dbEstatica = json;
-        return dbEstatica;
-      }
-    }
+    dbEstatica = await SP.estatico(); // próximos partidos, por liga
+    return dbEstatica;
   } catch (e) {
-    console.warn('datos-ligas.json no disponible, probando partidos.json...');
+    console.warn('No se han podido cargar los datos.', e);
+    return null;
   }
-
-  try {
-    const resAlt = await fetch(`partidos.json?t=${Date.now()}`);
-    if (resAlt.ok) {
-      const jsonAlt = await resAlt.json();
-      dbEstatica = jsonAlt;
-      return dbEstatica;
-    }
-  } catch (e) {
-    console.warn('No se encontraron archivos JSON locales.');
-  }
-
-  return null;
 }
 
 async function obtenerDatosLiga(codigoLiga) {
   const estatico = await cargarArchivoEstatico();
-  if (!estatico) {
-    return { partidos: [], restantes: null, origen: 'sin_jornada' };
-  }
+  if (!estatico) return { partidos: [], restantes: null, origen: 'sin_jornada' };
+  await SP.vivo.mira(await SP.crudos(codigoLiga), alCambiarVivo); // marcador en directo de los que ya han empezado
+  if (modoHistorial) return { partidos: await SP.jugados(codigoLiga), restantes: null, origen: 'robot' };
+  return { partidos: estatico.ligas[codigoLiga] || [], restantes: null, origen: 'robot' };
+}
 
-  if (estatico.ligas && Array.isArray(estatico.ligas[codigoLiga])) {
-    return {
-      partidos: estatico.ligas[codigoLiga],
-      restantes: estatico.restantes ?? null,
-      origen: 'robot'
-    };
+// Un partido ha empezado o ha terminado: se rehace la lista sin recargar la página.
+async function alCambiarVivo() {
+  const id = cargaId;
+  if (modoHistorial) {
+    const jugados = await SP.jugados(ligaActual);
+    if (id !== cargaId) return;
+    partidosAnalizados = jugados.map((p, idx) => analizarPartido(p, idx)).filter(Boolean);
   }
-
-  if (Array.isArray(estatico)) {
-    return {
-      partidos: estatico,
-      restantes: null,
-      origen: 'robot'
-    };
-  }
-
-  return { partidos: [], restantes: null, origen: 'sin_jornada' };
+  renderizarPartidos();
 }
 
 async function AlimentarCalculadoraSiExiste() {
@@ -171,7 +120,7 @@ async function AlimentarCalculadoraSiExiste() {
         const nombreLiga = INFO_LIGAS[cod]?.nombre || cod;
         lista.forEach((p, idx) => {
           const analizado = analizarPartido(p, idx);
-          if (analizado) {
+          if (analizado && analizado.cuotasOriginales && analizado.fecha.getTime() > Date.now()) {
             todos.push({
               local: analizado.local,
               visitante: analizado.visitante,
@@ -198,134 +147,56 @@ async function AlimentarCalculadoraSiExiste() {
 // ===================== MOTOR DE ANÁLISIS =====================
 
 function analizarPartido(partido, index) {
+  if (!partido || !partido.justa) return null;
   const claves = ['local', 'empate', 'visitante'];
-  let cuotasSeleccionadas = null;
-  let nombreCasa = partido.casa || 'Bet365';
+  const { justa, mejor, cuotas } = partido;
 
-  const localNombre = partido.home_team || partido.local || 'Equipo Local';
-  const visitanteNombre = partido.away_team || partido.visitante || 'Equipo Visitante';
-
-  if (partido.cuotas && Number.isFinite(partido.cuotas.local)) {
-    cuotasSeleccionadas = partido.cuotas;
-  } else if (partido.bookmakers && partido.bookmakers.length > 0) {
-    const bet365Book = partido.bookmakers.find(b => (b.title || '').toLowerCase() === 'bet365');
-    const casas = bet365Book ? [bet365Book, ...partido.bookmakers] : partido.bookmakers;
-
-    for (const casa of casas) {
-      const mercado = (casa.markets || []).find(m => m.key === 'h2h');
-      if (mercado && Array.isArray(mercado.outcomes)) {
-        const precio = (nombre) => mercado.outcomes.find(o => o.name === nombre)?.price;
-        const q = {
-          local: precio(localNombre),
-          empate: precio('Draw'),
-          visitante: precio(visitanteNombre)
-        };
-        if (claves.every(k => Number.isFinite(q[k]) && q[k] > 1)) {
-          cuotasSeleccionadas = q;
-          nombreCasa = casa.title || 'Bet365';
-          break;
-        }
-      }
-    }
-  }
-
-  if (!cuotasSeleccionadas && (partido.cuota1 || partido.cuotaX || partido.cuota2)) {
-    cuotasSeleccionadas = {
-      local: parseFloat(partido.cuota1) || 1.85,
-      empate: parseFloat(partido.cuotaX) || 3.40,
-      visitante: parseFloat(partido.cuota2) || 4.10
-    };
-  }
-
-  if (!cuotasSeleccionadas) return null;
-
-  const inversas = claves.map(k => 1 / cuotasSeleccionadas[k]);
-  const suma = inversas.reduce((a, b) => a + b, 0);
-  const justa = {};
-  claves.forEach((k, i) => { justa[k] = inversas[i] / suma; });
-
-  const mejor = {
-    local: { cuota: cuotasSeleccionadas.local, casa: nombreCasa },
-    empate: { cuota: cuotasSeleccionadas.empate, casa: nombreCasa },
-    visitante: { cuota: cuotasSeleccionadas.visitante, casa: nombreCasa }
-  };
-
-  const ventaja = {};
-  claves.forEach((k) => { ventaja[k] = mejor[k].cuota * justa[k] - 1; });
-  const claveValor = claves.reduce((a, b) => (ventaja[b] > ventaja[a] ? b : a));
-
-  const valor = ventaja[claveValor] >= UMBRAL_VALOR
-    ? { clave: claveValor, cuota: mejor[claveValor].cuota, casa: nombreCasa }
-    : null;
-
-  const orden = [...claves].sort((a, b) => justa[b] - justa[a]);
+  // Valor: solo si una casa paga más que la cuota justa del mercado.
+  const valor = partido.valor || null;
+  const orden = [...claves].sort((x, y) => justa[y] - justa[x]);
   const probable = { clave: orden[0], prob: justa[orden[0]] };
 
   let etiquetaConfianza = "Partido muy igualado";
   if (probable.prob >= 0.60) etiquetaConfianza = "Favorito muy claro";
   else if (probable.prob >= 0.48) etiquetaConfianza = "Leve favorito";
 
-  const probOver25 = probabilidadGeneral(partido, 'totals', 'Over', 2.5);
-  const probOver15 = probabilidadGeneral(partido, 'totals', 'Over', 1.5);
-  let tendenciaGoles = partido.tendenciaGoles || "Más de 1.5 Goles (Alta seguridad)";
-  if (probOver25 !== null && probOver25 >= 0.55) {
-    tendenciaGoles = `Más de 2.5 Goles (${Math.round(probOver25 * 100)}% prob.)`;
-  } else if (probOver15 !== null && probOver15 < 0.60) {
-    tendenciaGoles = "Menos de 2.5 Goles (Partido táctico)";
-  }
-
-  const probBttsYes = probabilidadGeneral(partido, 'btts', 'Yes');
-  let ambosMarcanTexto = partido.ambosMarcanTexto || "No concluyente";
-  if (probBttsYes !== null) {
-    ambosMarcanTexto = probBttsYes >= 0.52 ? `SÍ - Ambos Marcan (${Math.round(probBttsYes * 100)}%)` : "NO - Difícil que anoten ambos";
-  } else if (!partido.ambosMarcanTexto) {
-    ambosMarcanTexto = (probable.prob < 0.50) ? "SÍ (Alta probabilidad ofensiva)" : "NO (Partido cerrado)";
-  }
-
-  const tendenciaCorners = partido.tendenciaCorners || (probable.prob > 0.55 ? "Más de 8.5 Córners (Ritmo alto)" : "Más de 9.5 Córners (Partido abierto)");
-  const fechaPartido = new Date(partido.commence_time || partido.fecha || Date.now() + 3600000);
-
   return {
-    id: index,
-    local: localNombre,
-    visitante: visitanteNombre,
-    fecha: isNaN(fechaPartido.getTime()) ? new Date(Date.now() + 3600000) : fechaPartido,
+    id: partido.id,
+    crudo: partido.crudo,
+    ligaCodigo: partido.ligaCodigo,
+    local: partido.local,
+    visitante: partido.visitante,
+    fecha: new Date(partido.fecha),
+    marcador: partido.goles ? partido.goles.join(' - ') : '',
+    escLocal: SP.escudoDe(partido, 'h', 'esc-t'),
+    escVisitante: SP.escudoDe(partido, 'a', 'esc-t'),
+    acierto: partido.goles ? probable.clave === (partido.goles[0] > partido.goles[1] ? 'local' : partido.goles[0] < partido.goles[1] ? 'visitante' : 'empate') : null,
     valor,
     probable,
     justa,
-    cuotasOriginales: cuotasSeleccionadas,
+    cuotasOriginales: cuotas || null, // sin cuotas todavía: solo hay estimación del modelo
+    estimado: !!partido.estimado,
+    soloRef: !!partido.soloRef, // solo hay cuotas de una casa que no opera aquí
+    horaPorConfirmar: !!partido.crudo?.hc,
     etiquetaConfianza,
     mejorCuota: mejor[valor ? valor.clave : probable.clave],
     resultadoSugerido: valor ? valor.clave : probable.clave,
     esOportunidadTop: !!valor,
     probabilidadAcierto: probable.prob,
-    tendenciaGoles,
-    ambosMarcanTexto,
-    tendenciaCorners
+    jornada: partido.jornada,
+    hist: () => SP.historial(partido), // se calcula solo al pintar la tarjeta
+    ...SP.tendencias(partido)
   };
-}
-
-function probabilidadGeneral(partido, tipoMercado, nombreSalida, punto = null) {
-  const probs = [];
-  for (const casa of partido.bookmakers || []) {
-    const mercado = (casa.markets || []).find((m) => m.key === tipoMercado);
-    if (!mercado || !Array.isArray(mercado.outcomes)) continue;
-    const itemPrincipal = mercado.outcomes.find((o) => o.name === nombreSalida && (punto === null || o.point === punto));
-    if (itemPrincipal && itemPrincipal.price > 1) {
-      probs.push(1 / itemPrincipal.price);
-    }
-  }
-  return probs.length ? media(probs) : null;
 }
 
 // ===================== RENDERIZADO =====================
 
 function actualizarEncabezadoLiga(codigoLiga) {
-  const info = INFO_LIGAS[codigoLiga] || { nombre: 'Competición Oficial', icono: '⚽' };
+  const info = INFO_LIGAS[codigoLiga] || { nombre: codigoLiga === 'TODAS' ? 'Todas las ligas' : 'Competición Oficial', icono: '⚽' };
   const tituloEl = document.getElementById('liga-titulo');
   const iconoEl = document.getElementById('liga-icono');
   if (tituloEl) tituloEl.textContent = modoHistorial ? `Historial — ${info.nombre}` : info.nombre;
-  if (iconoEl) iconoEl.textContent = info.icono;
+  if (iconoEl) iconoEl.innerHTML = SP.logoLiga(codigoLiga);
 }
 
 async function cargarPartidos(codigoLiga = 'PD') {
@@ -342,6 +213,7 @@ async function cargarPartidos(codigoLiga = 'PD') {
     if (id !== cargaId) return;
 
     partidosAnalizados = (datos.partidos || []).map((p, idx) => analizarPartido(p, idx)).filter(Boolean);
+    prepararFiltrosHistorial();
     renderizarPartidos(datos.origen, datos.restantes);
   } catch (error) {
     if (id !== cargaId) return;
@@ -371,36 +243,38 @@ function descripcionApuesta(p, clave) {
   return 'Empate';
 }
 
-const imgEscudo = (url, alt) => url ? `<img src="${esc(url)}" class="w-7 h-7 object-contain shrink-0" alt="${esc(alt)}" loading="lazy" onerror="this.src='https://cdn-icons-png.flaticon.com/512/53/53283.png'">` : '';
-
-function tarjetaPartido(p, stake) {
+function tarjetaPartido(p) {
   const cuotaFinal = p.mejorCuota.cuota;
   const casaFinal = p.mejorCuota.casa;
-  const retornoBruto = stake * cuotaFinal;
-  const beneficioNeto = retornoBruto - stake;
+  const prob = Math.round(p.justa[p.resultadoSugerido] * 100) + ' %';
   const textoRecomendacion = descripcionApuesta(p, p.resultadoSugerido);
+  const enVivo = modoHistorial ? '' : SP.vivo.chip(p.crudo); // vacío si no ha empezado
 
   return `
-    <article onclick="window.location.href='partido.html?liga=${ligaActual}&id=${p.id}'" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col gap-4 cursor-pointer hover:border-slate-600 transition duration-200 group shadow-lg">
+    <article onclick="window.location.href='partido.html?liga=${p.ligaCodigo || ligaActual}&id=${p.id}'" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col gap-4 cursor-pointer hover:border-slate-600 transition duration-200 group shadow-lg">
       <div class="flex justify-between items-center text-xs text-slate-400 border-b border-slate-800 pb-3">
-        <span>📅 ${esc(FECHA.format(p.fecha))}</span>
+        <span>📅 ${esc(FECHA.format(p.fecha))}${p.horaPorConfirmar ? ' (hora por confirmar)' : ''}</span>
         <div class="flex items-center gap-2">
-          ${modoHistorial ? '<span class="bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-bold text-[10px]">🏁 Finalizado</span>' : (p.esOportunidadTop ? '<span class="bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-lg border border-amber-500/30">💎 Oportunidad Destacada</span>' : `<span class="text-slate-400">${p.etiquetaConfianza}</span>`)}
+          ${modoHistorial ? '<span class="bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-bold text-[10px]">🏁 Finalizado ' + esc(p.marcador) + '</span>' : enVivo ? enVivo : (p.esOportunidadTop ? '<span class="bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-lg border border-amber-500/30">💎 Oportunidad Destacada</span>' : `<span class="text-slate-400">${p.etiquetaConfianza}</span>`)}
           <span class="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded group-hover:bg-slate-700 group-hover:text-white transition">🔍 Ver Partido</span>
+          ${SP.estrella(p.id)}
         </div>
       </div>
 
+      ${modoHistorial ? `<div class="hist-liga">${SP.logoLiga(p.ligaCodigo, 'lg-s')}<b>${esc(INFO_LIGAS[p.ligaCodigo]?.nombre || '')}</b><span>${esc(p.jornada?.t || '')}</span></div>` : ''}
       <div class="flex items-center justify-between gap-2 my-1">
         <div class="flex items-center gap-3 w-5/12 justify-end">
           <span class="font-bold text-right text-sm md:text-base truncate">${esc(p.local)}</span>
-          ${imgEscudo(buscarEscudo(p.local), p.local)}
+          ${p.escLocal}
         </div>
-        <span class="text-slate-500 font-black text-xs px-2">VS</span>
+        ${enVivo && SP.vivo.conMarcador(p.crudo) ? SP.vivo.marca(p.crudo, 'marca', 'vivo-t') : '<span class="text-slate-500 font-black text-xs px-2">VS</span>'}
         <div class="flex items-center gap-3 w-5/12 justify-start">
-          ${imgEscudo(buscarEscudo(p.visitante), p.visitante)}
+          ${p.escVisitante}
           <span class="font-bold text-left text-sm md:text-base truncate">${esc(p.visitante)}</span>
         </div>
       </div>
+
+      ${modoHistorial ? SP.hueco(p.id) : enVivo ? SP.vivo.marca(p.crudo, 'suc', 'blo') : ''}
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800 text-xs">
         <div class="flex items-center justify-between sm:justify-start gap-2">
@@ -419,52 +293,110 @@ function tarjetaPartido(p, stake) {
 
       <div class="bg-slate-950/80 p-4 rounded-xl flex flex-col sm:flex-row justify-between items-center gap-4 border border-slate-800">
         <div class="text-center sm:text-left">
-          <div class="text-[11px] text-slate-400 font-medium">${modoHistorial ? 'Pronóstico que se realizó:' : 'Pronóstico recomendado:'}</div>
+          <div class="text-[11px] text-slate-400 font-medium">${modoHistorial ? 'Favorito según las cuotas previas:' : enVivo ? 'Pronóstico de antes del partido:' : 'Pronóstico recomendado:'}</div>
           <div class="text-sm sm:text-base font-extrabold text-emerald-400">${esc(textoRecomendacion)}</div>
-          <div class="text-[11px] text-slate-400 mt-0.5">Cuota: <strong class="text-white">${cuotaFinal.toFixed(2)}</strong> (${esc(casaFinal)})</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${p.estimado ? 'Cuota justa' : 'Cuota'}: <strong class="text-white">${cuotaFinal.toFixed(2)}</strong> (${p.estimado ? modoHistorial ? 'según nuestro modelo' : 'aún sin cuotas de las casas' : esc(casaFinal)})</div>
         </div>
 
         <div class="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-800">
           <div class="text-right text-xs">
-            <div class="text-slate-400">${modoHistorial ? 'Beneficio registrado:' : 'Beneficio estimado:'}</div>
-            <div class="text-sm font-extrabold text-emerald-400">+${esc(EUR.format(beneficioNeto))}</div>
+            <div class="text-slate-400">${modoHistorial ? 'Probabilidad: ' + prob : 'Probabilidad:'}</div>
+            <div class="text-sm font-extrabold ${modoHistorial && !p.acierto ? 'text-rose-400' : 'text-emerald-400'}">${modoHistorial ? p.acierto ? '✓ Acertado' : '✕ Fallado' : prob}</div>
           </div>
-          ${modoHistorial ? '' : `<a href="https://www.bet365.com" onclick="event.stopPropagation()" target="_blank" rel="noopener noreferrer" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-5 py-3 rounded-xl text-center active:scale-95 transition shadow-lg">Apostar</a>`}
+          ${modoHistorial || enVivo || p.estimado || p.soloRef ? '' : `<a href="https://www.bet365.com" onclick="event.stopPropagation()" target="_blank" rel="noopener noreferrer" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-5 py-3 rounded-xl text-center active:scale-95 transition shadow-lg">Apostar</a>`}
         </div>
       </div>
+      ${modoHistorial ? p.hist() : ''}
     </article>`;
+}
+
+// ===================== HISTORIAL: FILTROS Y SEPARADORES =====================
+
+const filtroHist = { jornada: '', fecha: '', acierto: '' };
+let histVisibles = 20;
+const diaLocal = (d) => d.toLocaleDateString('sv-SE');
+
+function prepararFiltrosHistorial() {
+  const caja = document.getElementById('filtros-historial');
+  if (!caja || !modoHistorial) return;
+  caja.classList.remove('hidden');
+  const sel = document.getElementById('filtro-jornada');
+  const js = new Map(partidosAnalizados.filter((p) => p.jornada).map((p) => [p.jornada.k, p.jornada.t]));
+  sel.classList.toggle('hidden', ligaActual === 'TODAS' || !js.size);
+  sel.innerHTML = '<option value="">🗓️ Todas las jornadas</option>' + [...js].sort((a, b) => b[0] - a[0]).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('');
+}
+
+function filtrarHistorial(clave, valor) {
+  filtroHist[clave] = valor;
+  histVisibles = 20;
+  renderizarPartidos();
+}
+
+function limpiarFiltrosHistorial() {
+  for (const k of Object.keys(filtroHist)) filtroHist[k] = '';
+  document.querySelectorAll('#filtros-historial select, #filtros-historial input').forEach((e) => { e.value = ''; });
+  const buscador = document.getElementById('buscar-equipo');
+  if (buscador) buscador.value = '';
+  histVisibles = 20;
+  SP.buscar('');
+}
+
+function verMasHistorial() {
+  histVisibles += 20;
+  renderizarPartidos();
+}
+
+function pintarHistorial(container, lista) {
+  lista = lista.filter((p) => (!filtroHist.jornada || String(p.jornada?.k) === filtroHist.jornada) && (!filtroHist.fecha || diaLocal(p.fecha) === filtroHist.fecha) && (!filtroHist.acierto || p.acierto === (filtroHist.acierto === 'si')));
+  const ok = lista.filter((p) => p.acierto).length;
+  setEstado(`📜 ${lista.length.toLocaleString('es-ES')} partidos finalizados` + (lista.length ? ` · favorito acertado en ${ok.toLocaleString('es-ES')} (${Math.round(ok / lista.length * 100)} %)` : ''));
+  if (!lista.length) {
+    container.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-slate-400 text-center text-sm">No hay partidos en el historial con esos filtros.</div>';
+    return;
+  }
+  // Con todas las ligas se separa por día; dentro de una liga, por jornada.
+  const porDia = ligaActual === 'TODAS', separar = ordenActual !== 'probabilidad';
+  const clave = (p) => (porDia ? diaLocal(p.fecha) : p.jornada?.k ?? 0), grupos = new Map();
+  for (const p of lista) { const k = clave(p); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); }
+  if (separar && !porDia) lista = [...grupos.values()].sort((a, b) => SP.centro(b.map((p) => +p.fecha)) - SP.centro(a.map((p) => +p.fecha))).flat();
+  const nombreDia = (d) => { const t = d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
+  let ultimo = null;
+  container.innerHTML = lista.slice(0, histVisibles).map((p) => {
+    const k = clave(p), g = grupos.get(k), nuevo = separar && k !== ultimo;
+    ultimo = k;
+    return (nuevo ? SP.separador(porDia ? nombreDia(p.fecha) : p.jornada?.t || 'Partidos', g.length, porDia ? null : g.map((x) => +x.fecha)) : '') + tarjetaPartido(p);
+  }).join('') + (lista.length > histVisibles ? `<button type="button" onclick="verMasHistorial()" class="bg-slate-900 border border-slate-700 hover:border-emerald-500 text-emerald-400 text-xs font-bold px-5 py-3 rounded-xl transition">Ver más partidos (quedan ${(lista.length - histVisibles).toLocaleString('es-ES')})</button>` : '');
 }
 
 function renderizarPartidos() {
   const container = document.getElementById('partidos-container');
   if (!container) return;
 
-  const inputStake = document.getElementById('input-stake');
-  const stake = Math.min(Math.max(parseFloat(inputStake?.value) || 10, 1), 10000);
 
   let lista = partidosAnalizados.filter((p) => {
     const esFuturo = p.fecha.getTime() > Date.now();
-    return modoHistorial ? !esFuturo : esFuturo;
+    return modoHistorial ? !esFuturo : SP.vivo.enLista(p); // los empezados siguen aquí hasta que acaban
   });
 
-  if (!modoHistorial && lista.length === 0 && partidosAnalizados.length > 0) {
-    lista = [...partidosAnalizados];
-  }
+  lista = SP.filtrar(lista);
 
+  const empezado = (p) => (!modoHistorial && p.fecha.getTime() <= Date.now() ? 1 : 0);
   if (soloValor) {
-    lista = lista.filter(p => p.esOportunidadTop);
+    lista = lista.filter(p => p.esOportunidadTop && !empezado(p));
   }
 
   if (ordenActual === 'probabilidad') {
-    lista.sort((a, b) => b.probabilidadAcierto - a.probabilidadAcierto);
+    lista.sort((a, b) => empezado(b) - empezado(a) || b.probabilidadAcierto - a.probabilidadAcierto);
   } else {
-    lista.sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
+    lista.sort((a, b) => (modoHistorial ? -1 : 1) * (a.fecha.getTime() - b.fecha.getTime()));
   }
 
   if (modoHistorial) {
-    setEstado('📜 Mostrando historial de partidos finalizados con todos sus pronósticos');
+    pintarHistorial(container, lista);
+    return;
   } else {
-    setEstado(`🟢 Motor V5 activo — ${lista.length} partido(s) disponibles`);
+    const n = lista.filter((p) => ['juego', 'sin'].includes(SP.vivo.estado(p.crudo)?.e)).length;
+    setEstado(`🟢 Motor V5 activo — ${lista.length} partido(s) disponibles${n ? ` · 🔴 ${n} en vivo` : ''}`);
   }
 
   if (lista.length === 0) {
@@ -474,7 +406,7 @@ function renderizarPartidos() {
     return;
   }
 
-  container.innerHTML = lista.slice(0, MAX_PARTIDOS).map((p) => tarjetaPartido(p, stake)).join('');
+  container.innerHTML = lista.slice(0, MAX_PARTIDOS).map((p) => tarjetaPartido(p)).join('');
 }
 
 function toggleVistaHistorial() {
@@ -510,10 +442,6 @@ function cambiarOrden() {
     ordenActual = select.value;
     renderizarPartidos();
   }
-}
-
-function actualizarSimulacion() {
-  renderizarPartidos();
 }
 
 // ===================== AUTENTICACIÓN CON FIREBASE =====================
@@ -591,7 +519,7 @@ async function abrirModalPartidosGlobales() {
             const nombreLiga = INFO_LIGAS[codigoLiga]?.nombre || codigoLiga;
             lista.forEach((p, idx) => {
                 const analizado = analizarPartido(p, idx);
-                if (analizado && analizado.fecha.getTime() > Date.now()) {
+                if (analizado && SP.vivo.enLista(analizado)) {
                     todos.push({ ...analizado, ligaCodigo: codigoLiga, indexReal: idx, nombreLigaCompeticion: nombreLiga });
                 }
             });
@@ -606,10 +534,10 @@ async function abrirModalPartidosGlobales() {
     }
 
     contenedorLista.innerHTML = todos.map(p => `
-        <div onclick="window.location.href='partido.html?liga=${p.ligaCodigo}&id=${p.indexReal}'" class="bg-slate-950 border border-slate-800 hover:border-emerald-500/50 p-3 rounded-xl cursor-pointer transition flex items-center justify-between gap-3 group">
+        <div onclick="window.location.href='partido.html?liga=${p.ligaCodigo}&id=${p.id}'" class="bg-slate-950 border border-slate-800 hover:border-emerald-500/50 p-3 rounded-xl cursor-pointer transition flex items-center justify-between gap-3 group">
             <div class="flex items-center gap-3">
                 <span class="text-xs font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-900/50 px-2.5 py-1.5 rounded-lg">
-                    ${FECHA.format(p.fecha)}
+                    ${SP.vivo.chip(p.crudo) || FECHA.format(p.fecha)}
                 </span>
                 <div class="flex flex-col">
                     <span class="text-xs font-bold text-white group-hover:text-emerald-400 transition">${esc(p.local)} vs ${esc(p.visitante)}</span>
@@ -633,8 +561,8 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('DOMContentLoaded', () => {
   const params = new URLSearchParams(window.location.search);
-  const ligaParam = params.get('liga') || 'PD';
   modoHistorial = params.get('historial') === 'true';
+  const ligaParam = params.get('liga') || (modoHistorial ? 'TODAS' : 'PD');
 
   if (document.getElementById('partidos-container')) {
     cambiarLiga(ligaParam);
