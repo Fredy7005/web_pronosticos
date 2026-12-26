@@ -44,12 +44,12 @@ window.SP = (() => {
   function convertir(p) {
     const l = p.l || p.i.split('-')[0], jugado = !!p.g;
     const base = jugado ? p.o || p.oc : null;
-    const pr = jugado ? base && sinMargen(base) : p.p;
+    const pu = jugado ? base && sinMargen(base) : p.p, pr = pu && SPM.afina(pu);
     const mej = jugado ? base && base.map((q) => ({ cuota: q, casa: 'media de casas' })) : [0, 1, 2].map((i) => mejorCasa(p, i) || (p.fuente === 'dk' ? { cuota: p.media[i], casa: 'DraftKings, orientativa' } : null));
     const obj = (a) => Object.fromEntries(CL.map((k, i) => [k, a[i]]));
     const r = { id: p.i, ligaCodigo: aWeb(l), local: nomb(p.h), visitante: nomb(p.a), fecha: p.d, goles: p.g || null, crudo: p };
     if (!pr && p.lam) { // sin cuotas: probabilidades del modelo
-      const m = SPM.matriz(...p.lam), x = [m.h, m.x, 1 - m.h - m.x];
+      const m = SPM.deMedias(...p.lam), x = [m.h, m.x, 1 - m.h - m.x];
       return { ...r, estimado: true, justa: obj(x), mejor: obj(x.map((y) => ({ cuota: 1 / y, casa: 'cuota justa del modelo' }))), valor: null };
     }
     if (!pr || !mej || !mej.every(Boolean)) return r;
@@ -214,7 +214,7 @@ window.SP = (() => {
   async function estatico() {
     const [I, P] = await Promise.all([indice(), proximos()]), ligas = {}, hay = new Set(I.proximos.map((p) => `${p.l}|${p.h}|${p.a}`));
     for (const c of Object.keys(INFO_LIGAS)) ligas[c] = [];
-    for (const p of [...I.proximos, ...P.cal.filter((x) => !hay.has(`${x.l}|${x.h}|${x.a}`))]) (ligas[aWeb(p.l)] ??= []).push(convertir({ ...p, c85: P.c85[p.i] }));
+    for (const p of [...I.proximos, ...P.cal.filter((x) => !hay.has(`${x.l}|${x.h}|${x.a}`))]) (ligas[aWeb(p.l)] ??= []).push(convertir({ ...p, c85: P.c85[p.i], gm: P.gm?.[p.i] }));
     return { actualizacion: I.actualizado, ligas };
   }
   // Partidos jugados de una liga, o de todas ('TODAS'), con su jornada.
@@ -306,8 +306,8 @@ window.SP = (() => {
 
   // Historial: la opción más probable de cada apartado, calculada solo con lo anterior al partido.
   function historial(q) {
-    const m = modelo(q), p = q.crudo; if (!m || !p.g || !q.datos) return '';
-    const M = SPM.partido(q.datos, p);
+    const p = q.crudo; if (!q.justa || !p.g || !q.datos) return '';
+    const M = SPM.partido(q.datos, p), m = M.m; m.over = M.over;
     const j = q.justa, H = q.local, A = q.visitante, [g0, g1] = p.g, S = [];
     const lado = (si, no, x, ok) => (x >= 0.5 ? { t: si, x, ok } : { t: no, x: 1 - x, ok: !ok });
     const mejor = (xs) => { const [t, x, o] = xs.sort((a, b) => b[1] - a[1])[0]; return { t, x, ok: cumple(p, o) }; };
@@ -318,8 +318,8 @@ window.SP = (() => {
     S.push(['🎯 Ambos marcan', [lado('Sí', 'No', m.btts, g0 > 0 && g1 > 0)]]);
     const hs = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((l) => [l, m.p((a, b) => a - b + l > 0)]).sort((a, b) => Math.abs(a[1] - 0.5) - Math.abs(b[1] - 0.5))[0], sig = (n) => (n > 0 ? '+' : '−') + Math.abs(n);
     S.push(['⚖️ Hándicap', [lado(`${H} (${sig(hs[0])})`, `${A} (${sig(-hs[0])})`, hs[1], g0 - g1 + hs[0] > 0)]]);
-    if (p.ht) for (const [n, x, z] of [['⏱️ 1.ª parte', M.p1, p.ht], ['⏱️ 2.ª parte', 1 - M.p1, [g0 - p.ht[0], g1 - p.ht[1]]]]) {
-      const y = SPM.matriz(m.lh * x, m.la * x, 0); S.push([n, [0.5, 1.5].map((l) => lado(`Más de ${l} goles`, `Menos de ${l} goles`, y.mas(l), z[0] + z[1] > l))]);
+    if (p.ht) for (const [n, x, z] of [['⏱️ 1.ª parte', 1, p.ht], ['⏱️ 2.ª parte', 2, [g0 - p.ht[0], g1 - p.ht[1]]]]) {
+      const y = m.partes()[x]; S.push([n, [0.5, 1.5].map((l) => lado(`Más de ${l} goles`, `Menos de ${l} goles`, y.mas(l), z[0] + z[1] > l))]);
     }
     for (const [n, k, ls] of [['🚩 Córners', 'c', [8.5, 9.5, 10.5]], ['🟨 Tarjetas', 'y', [3.5, 4.5, 5.5]], ['🛑 Faltas', 'f', [21.5, 23.5, 25.5]], ['🥅 Tiros a puerta', 'st', [7.5, 8.5, 9.5]], ['👟 Tiros', 's', [23.5, 25.5, 27.5]]]) {
       const c = M.c[k], r = suma(p, k);
@@ -352,14 +352,14 @@ window.SP = (() => {
     const tres = (xs) => `<div class="col-span-full grid grid-cols-3 gap-3">${xs.join('')}</div>`;
     const ganador = (k, que) => {
       const c = M?.c[k]; if (!c) return '';
-      const [gh, em, ga] = SPM.gana(c), v = G && (k === 'y' ? p.y : dato(p, k)), z = (t, x, ok) => celda([t, pc(x), tono(x), v ? ok : undefined]);
+      const [gh, em, ga] = SPM.gana(c), v = G && dato(p, k), z = (t, x, ok) => celda([t, pc(x), tono(x), v ? ok : undefined]);
       return titulo(`Ganador de ${que}${v ? `: ${v[0]} - ${v[1]}` : ''}`) + tres([z(H, gh, v && v[0] > v[1]), z('Empate', em, v && v[0] === v[1]), z(A, ga, v && v[0] < v[1])]);
     };
     // Hándicap de córners, tarjetas...: ventaja o desventaja de cada equipo.
     const ventaja = (k, que, ls) => { const c = M?.c[k]; if (!c) return ''; const v = G && dato(p, k); return titulo(`Hándicap de ${que}`) + ls.map((l) => [l, SPM.gana(c, l)[0]]).filter(([, x]) => x > 0.08 && x < 0.92).map(([l, x]) => celda([`${H} (${hTxt(l)})`, pc(x), tono(x), v ? v[0] - v[1] + l > 0 : undefined]) + celda([`${A} (${hTxt(-l)})`, pc(1 - x), tono(1 - x), v ? v[0] - v[1] + l < 0 : undefined])).join(''); };
     const g1 = G && p.ht, g2 = g1 ? [G[0] - g1[0], G[1] - g1[1]] : null;
     const btts = (n) => {
-      const y = SPM.matriz(m.lh * (n === 1 ? M.p1 : 1 - M.p1), m.la * (n === 1 ? M.p1 : 1 - M.p1), 0), g = n === 1 ? g1 : g2, si = g && g[0] > 0 && g[1] > 0, c = (t, x, ok) => celda([t, pc(x), tono(x), g ? ok : undefined]);
+      const y = m.partes()[n], g = n === 1 ? g1 : g2, si = g && g[0] > 0 && g[1] > 0, c = (t, x, ok) => celda([t, pc(x), tono(x), g ? ok : undefined]);
       return titulo(`Ambos marcan en la ${n}.ª parte${g ? `: ${g[0]} - ${g[1]}` : ''}`) + c('Sí', y.btts, !!si) + c('No', 1 - y.btts, !si);
     };
     const L = {};
@@ -368,18 +368,18 @@ window.SP = (() => {
         + titulo('Goles de ' + H, p.h) + [0.5, 1.5, 2.5, 3.5].map((n) => pr(`Más de ${n}`, ((i) => i > n))).join('') + titulo('Goles de ' + A, p.a) + [0.5, 1.5, 2.5, 3.5].map((n) => pr(`Más de ${n}`, ((i, j) => j > n))).join('')
         + titulo('Goles exactos del partido') + [0, 1, 2, 3, 4].map((n) => prob(n === 1 ? '1 gol' : n + ' goles', m.t[n], G && G[0] + G[1] === n)).join('') + prob('5 o más', 1 - m.t.slice(0, 5).reduce((s, x) => s + x, 0), G && G[0] + G[1] > 4)
         + titulo('Entre cuántos goles') + [[1, 2], [1, 3], [2, 3], [2, 4], [3, 5], [4, 6]].map(([x, y]) => prob(`De ${x} a ${y}`, m.t.slice(x, y + 1).reduce((s, z) => s + z, 0), G && G[0] + G[1] >= x && G[0] + G[1] <= y)).join('')
-        + titulo('Primer equipo en marcar') + [[H, m.lh], [A, m.la]].map(([t, l]) => celda([t, pc((1 - m.t[0]) * l / (m.lh + m.la)), tono((1 - m.t[0]) * l / (m.lh + m.la))])).join('') + prob('Sin goles', m.t[0], G && G[0] + G[1] === 0)
+        + titulo('Primer equipo en marcar') + m.l.map((l, i) => { const x = (1 - m.t[0]) * l / (m.l[0] + m.l[1]); return celda([i ? A : H, pc(x), tono(x)]); }).join('') + prob('Sin goles', m.t[0], G && G[0] + G[1] === 0)
         + titulo('Par o impar') + prob('Par', m.t.reduce((s, x, i) => (i % 2 ? s : s + x), 0), G && (G[0] + G[1]) % 2 === 0) + prob('Impar', m.t.reduce((s, x, i) => (i % 2 ? s + x : s), 0), G && (G[0] + G[1]) % 2 === 1)
-        + `<div class="col-span-full text-center text-slate-500 text-[11px]">${M.propio ? 'Todavía no hay cuotas: sale de nuestro modelo.' : 'Estimado a partir de las cuotas de las casas.'}</div>` + (M.n && !M.propio ? titulo(`Goles según nuestro modelo: ${nf(M.n.lh, 1)} - ${nf(M.n.la, 1)}`) + [1.5, 2.5, 3.5].map((n) => prob(`Más de ${n}`, M.n.mas(n), G && G[0] + G[1] > n)).join('') + prob('Ambos marcan', M.n.btts, G && G[0] > 0 && G[1] > 0) : '');
+        + `<div class="col-span-full text-center text-slate-500 text-[11px]">${M.propio ? 'Todavía no hay cuotas: sale de nuestro modelo.' : 'Sale de juntar las cuotas de las casas con nuestro modelo.'}</div>` + (M.n && !M.propio ? titulo(`Goles según nuestro modelo: ${nf(M.n.lh, 1)} - ${nf(M.n.la, 1)}`) + [1.5, 2.5, 3.5].map((n) => prob(`Más de ${n}`, M.n.mas(n), G && G[0] + G[1] > n)).join('') + prob('Ambos marcan', M.n.btts, G && G[0] > 0 && G[1] > 0) : '');
       // Cada parte por separado
-      L.mitades = [[1, M.p1, g1], [2, 1 - M.p1, g2]].map(([n, x, g]) => {
-        const y = SPM.matriz(m.lh * x, m.la * x, 0), s = g && SPM.signo(g), z = (t, v, ok) => celda([t, pc(v), tono(v), g ? !!ok : undefined]);
+      L.mitades = [[1, g1], [2, g2]].map(([n, g]) => {
+        const y = m.partes()[n], s = g && SPM.signo(g), z = (t, v, ok) => celda([t, pc(v), tono(v), g ? !!ok : undefined]);
         return titulo(`Resultado de la ${n}.ª parte${g ? `: ${g[0]} - ${g[1]}` : ''}`) + tres([z(H, y.h, s === '1'), z('Empate', y.x, s === 'X'), z(A, 1 - y.h - y.x, s === '2')])
           + titulo(`Goles de la ${n}.ª parte`) + [0.5, 1.5, 2.5].map((l) => z(`Más de ${l}`, y.mas(l), g && g[0] + g[1] > l) + z(`Menos de ${l}`, 1 - y.mas(l), g && g[0] + g[1] < l)).join('')
           + titulo(`Marca en la ${n}.ª parte`) + z(H, y.p((i) => i > 0), g && g[0] > 0) + z(A, y.p((i, j) => j > 0), g && g[1] > 0);
       }).join('') + (() => {
-        const T = m.lh + m.la, y = SPM.matriz(T * M.p1, T * (1 - M.p1), 0), s = g1 && [g1[0] + g1[1], g2[0] + g2[1]], z = (t, v, ok) => celda([t, pc(v), tono(v), g1 ? ok : undefined]);
-        return titulo('Parte con más goles') + tres([z('1.ª parte', y.h, s && s[0] > s[1]), z('Igual', y.x, s && s[0] === s[1]), z('2.ª parte', 1 - y.h - y.x, s && s[0] < s[1])]);
+        const y = m.partes().mas, s = g1 && [g1[0] + g1[1], g2[0] + g2[1]], z = (t, v, ok) => celda([t, pc(v), tono(v), g1 ? ok : undefined]);
+        return titulo('Parte con más goles') + tres([z('1.ª parte', y[0], s && s[0] > s[1]), z('Igual', y[1], s && s[0] === s[1]), z('2.ª parte', y[2], s && s[0] < s[1])]);
       })();
       const df = SPM.descansoFinal(M), nm = { 1: H, X: 'Empate', 2: A }, real = g1 ? SPM.signo(g1) + SPM.signo(G) : null;
       L.descanso = Object.entries(df).sort((x, y) => y[1] - x[1]).map(([k, x]) => celda([`${nm[k[0]]} / ${nm[k[1]]}`, pc(x), x >= 0.2 ? 'emerald' : x >= 0.08 ? 'amber' : 'rose', real ? real === k : undefined, 'Cuota justa ' + justaDe(x)])).join('');
@@ -398,7 +398,7 @@ window.SP = (() => {
         + titulo('Y menos de 3.5 goles') + pr('1X', ((i, j) => i >= j && i + j < 4)) + pr('X2', ((i, j) => i <= j && i + j < 4)) + pr('12', ((i, j) => i !== j && i + j < 4));
     }
     L.corners = total('c', [5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5], 'córners') + ganador('c', 'córners') + ventaja('c', 'córners', [-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5]) + propio('c', [2.5, 3.5, 4.5, 5.5, 6.5], 'córners');
-    L.tarjetas = total('y', [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5], 'tarjetas') + ganador('y', 'amarillas') + ventaja('y', 'tarjetas', [-1.5, -0.5, 0.5, 1.5]) + propio('y', [0.5, 1.5, 2.5, 3.5], 'tarjetas');
+    L.tarjetas = total('y', [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5], 'tarjetas') + ganador('y', 'tarjetas') + ventaja('y', 'tarjetas', [-1.5, -0.5, 0.5, 1.5]) + propio('y', [0.5, 1.5, 2.5, 3.5], 'tarjetas');
     L.tiros = total('st', [5.5, 6.5, 7.5, 8.5, 9.5, 10.5], 'tiros a puerta') + ganador('st', 'tiros a puerta') + propio('st', [2.5, 3.5, 4.5, 5.5], 'tiros a puerta');
     L.totales = M?.c.s ? total('s', [19.5, 21.5, 23.5, 25.5, 27.5, 29.5], 'tiros') + ganador('s', 'tiros') + propio('s', [8.5, 10.5, 12.5, 14.5], 'tiros') : '';
     L.faltas = total('f', [17.5, 19.5, 21.5, 23.5, 25.5, 27.5], 'faltas') + ganador('f', 'faltas') + propio('f', [8.5, 10.5, 12.5, 14.5], 'faltas');
@@ -734,7 +734,7 @@ window.SP = (() => {
     };
     const { caja, pinta } = pestanas(el, {
       'Mejores opciones': () => `<div class="aviso">Son las opciones con más probabilidad, no apuestas seguras. Solo hay ventaja si tu casa paga más que la cuota justa.</div><div class="tiras">${fichas([...dias.slice(0, 14).map((d) => [d, n[d] || fDia.format(new Date(d + 'T12:00'))]), ['', 'Todos los días']], f.d, 'd')}</div><div class="filtros"><select class="campo" data-c="m" aria-label="Mercado">${opciones([['', 'Todos los mercados'], ...SPM.FAM.map((x, i) => [i, x])], f.m)}</select><select class="campo" data-c="l" aria-label="Liga">${opciones([['', 'Todas las ligas'], ...ligas.map((l) => [l, infoLiga(l).nombre])], f.l)}</select><select class="campo" data-c="c" aria-label="Cuota justa mínima">${opciones([['1.15', 'Cuota justa desde 1,15'], ['1.25', 'Cuota justa desde 1,25'], ['1.4', 'Cuota justa desde 1,40'], ['1.67', 'Cuota justa desde 1,67']], f.c)}</select><select class="campo" data-c="o" aria-label="Orden">${opciones([['x', 'Más probables primero'], ['d', 'Por hora']], f.o)}</select><button type="button" class="ficha-f" data-u aria-pressed="${f.u}">Una por partido</button></div>${lista()}`,
-      Fiabilidad: () => { const F = Object.entries(P.fia).sort((a, b) => SPM.FAM.indexOf(a[0]) - SPM.FAM.indexOf(b[0])); return `<p class="suave">Hemos vuelto a calcular los ${P.partidos.toLocaleString('es-ES')} partidos terminados de esta temporada usando solo lo que se sabía antes de cada uno. El modelo se entrenó con temporadas anteriores, así que estos partidos son nuevos para él. Tiene en cuenta los goles, tiros, córners, faltas y tarjetas de cada equipo, sus rivales y lo que las casas esperaban de él en partidos ya jugados, pero nunca las cuotas del partido que predice. Si es bueno, lo que dice y lo que pasa se parecen.</p>${P.duelo?.n ? `<section class="panel tabla-c"><h2>Nuestro modelo de goles contra las cuotas</h2><table class="fia"><thead><tr><th class="izq">En ${P.duelo.n.toLocaleString('es-ES')} partidos</th><th>Acierta 1X2</th><th>Error 1X2</th><th>Acierta +/−2,5</th><th>Error +/−2,5</th></tr></thead><tbody>${[['Nuestro modelo', P.duelo.m], ['Cuotas de las casas', P.duelo.c]].map(([n, v]) => `<tr><td class="izq"><b>${n}</b></td><td>${pc(v[0], 1)}</td><td>${nf(v[1], 3)}</td><td>${pc(v[2], 1)}</td><td>${nf(v[3], 3)}</td></tr>`).join('')}</tbody></table><p class="peq suave">Cuanto menor es el error, mejor. Las cuotas aún se equivocan algo menos, y por eso mandan cuando las hay.</p></section>` : ''}<section class="panel tabla-c"><table class="fia"><thead><tr><th class="izq">Mercado</th><th>Dice</th><th>Pasa</th>${['50-60 %', '60-70 %', '70-80 %', '80-90 %', '90 % o más'].map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${F.map(([m, q]) => `<tr><td class="izq"><b>${m}</b></td><td>${pc(q.x / q.n)}</td><td class="top">${pc(q.ok / q.n)}</td>${q.b.map((b) => `<td>${b[0] >= 50 ? pc(b[2] / b[0]) : '<span class="suave">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></section><p class="peq suave">Las columnas de la derecha dicen cuántas veces se cumplió lo que el modelo daba entre esos porcentajes. Con menos de 50 casos no se muestra. Los mercados por jugador no están en esta tabla. Acertar un porcentaje no significa ganar dinero: depende de la cuota que consigas.</p>`; }
+      Fiabilidad: () => { const F = Object.entries(P.fia).sort((a, b) => SPM.FAM.indexOf(a[0]) - SPM.FAM.indexOf(b[0])); return `<p class="suave">Hemos vuelto a calcular los ${P.partidos.toLocaleString('es-ES')} partidos terminados de esta temporada usando solo lo que se sabía antes de cada uno. El modelo se entrenó con temporadas anteriores, así que estos partidos son nuevos para él. Tiene en cuenta los goles, tiros, córners, faltas y tarjetas de cada equipo, sus rivales y lo que las casas esperaban de él en partidos ya jugados, pero nunca las cuotas del partido que predice. Si es bueno, lo que dice y lo que pasa se parecen.</p>${P.duelo?.n ? `<section class="panel tabla-c"><h2>Nuestro modelo de goles contra las cuotas</h2><table class="fia"><thead><tr><th class="izq">En ${P.duelo.n.toLocaleString('es-ES')} partidos</th><th>Acierta 1X2</th><th>Error 1X2</th><th>Acierta +/−2,5</th><th>Error +/−2,5</th></tr></thead><tbody>${[['Nuestro modelo', P.duelo.m], ['Cuotas de las casas', P.duelo.c]].map(([n, v]) => `<tr><td class="izq"><b>${n}</b></td><td>${pc(v[0], 1)}</td><td>${nf(v[1], 3)}</td><td>${pc(v[2], 1)}</td><td>${nf(v[3], 3)}</td></tr>`).join('')}</tbody></table><p class="peq suave">Cuanto menor es el error, mejor. En el resultado mandan las cuotas, que se equivocan menos. En los goles se juntan las dos cosas, porque así se acierta más.</p></section>` : ''}<section class="panel tabla-c"><table class="fia"><thead><tr><th class="izq">Mercado</th><th>Dice</th><th>Pasa</th>${['50-60 %', '60-70 %', '70-80 %', '80-90 %', '90 % o más'].map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${F.map(([m, q]) => `<tr><td class="izq"><b>${m}</b></td><td>${pc(q.x / q.n)}</td><td class="top">${pc(q.ok / q.n)}</td>${q.b.map((b) => `<td>${b[0] >= 50 ? pc(b[2] / b[0]) : '<span class="suave">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></section><p class="peq suave">Las columnas de la derecha dicen cuántas veces se cumplió lo que el modelo daba entre esos porcentajes. Con menos de 50 casos no se muestra. Los mercados por jugador no están en esta tabla. Acertar un porcentaje no significa ganar dinero: depende de la cuota que consigas.</p>`; }
     });
     caja.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.d !== undefined) f.d = b.dataset.d; else if (b.dataset.u !== undefined) f.u = !f.u; else if (b.dataset.mas !== undefined) { f.n += 40; pinta(); return; } else return; f.n = 40; pinta(); });
     caja.addEventListener('change', (e) => { const c = e.target.dataset.c; if (c) { f[c] = e.target.value; f.n = 40; pinta(); } });

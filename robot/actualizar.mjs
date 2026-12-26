@@ -183,7 +183,7 @@ export function referencia(p) {
 
 export function valores(p) {
   if (!p.p) return [];
-  const res = [];
+  const res = [], pr = globalThis.SPM.afina(p.p);
   for (let i = 0; i < 3; i++) {
     let mejor = null;
     for (const [casa, t] of Object.entries(p.casas)) {
@@ -191,7 +191,7 @@ export function valores(p) {
       if (!mejor || t[i] > mejor.cuota) mejor = { casa, cuota: t[i] };
     }
     if (!mejor) continue;
-    const v = mejor.cuota * p.p[i] - 1;
+    const v = mejor.cuota * pr[i] - 1;
     if (v >= VALOR_MIN && v <= VALOR_MAX && mejor.cuota <= CUOTA_MAX) res.push({ s: '1X2'[i], ...mejor, v: r4(v) });
   }
   return res;
