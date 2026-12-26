@@ -5,13 +5,14 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import '../coeficientes.js';
+import '../modelo.js';
 const DATOS = join(dirname(dirname(fileURLToPath(import.meta.url))), 'datos');
 const API = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const PARTIDOS = 60, MAX_POR_PASADA = 1200; // últimos partidos por equipo (toda la temporada); tope de descargas por pasada
 export const ESPN = { SP1: 'esp.1', SP2: 'esp.2', E0: 'eng.1', E1: 'eng.2', E2: 'eng.3', E3: 'eng.4', I1: 'ita.1', I2: 'ita.2', D1: 'ger.1', D2: 'ger.2', F1: 'fra.1', F2: 'fra.2', N1: 'ned.1', P1: 'por.1', B1: 'bel.1', T1: 'tur.1', G1: 'gre.1', SC0: 'sco.1', SC1: 'sco.2', USA: 'usa.1', BRA: 'bra.1', MEX: 'mex.1', ARG: 'arg.1', JPN: 'jpn.1' };
 // Las que además tienen estadísticas de jugadores. League One y League Two escocesas, National League y Corea no las tienen.
 const CON_JUGADORES = { ...ESPN, CL: 'uefa.champions', EL: 'uefa.europa', ECL: 'uefa.europa.conf', LIB: 'conmebol.libertadores', AUS: 'aus.1', CHI: 'chi.1' };
-const CAMPOS = ['totalGoals', 'goalAssists', 'totalShots', 'shotsOnTarget', 'foulsCommitted', 'foulsSuffered', 'yellowCards', 'redCards', 'saves'];
 
 const lee = (f) => JSON.parse(readFileSync(join(DATOS, f), 'utf8'));
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,17 +35,7 @@ export function emparejar(ev, ps) {
   for (const [x, y] of pares) if (!M[x] && !usado.has(y)) { M[x] = y; usado.add(y); }
   return M;
 }
-const minuto = (p) => { const m = /(\d+)/.exec((p.plays || []).find((x) => x.substitution)?.clock?.displayValue || ''); return m ? Math.min(90, +m[1]) : null; };
-export function leerJugadores(resumen) {
-  return (resumen.rosters || []).map((r) => ({
-    id: r.team.id,
-    j: (r.roster || []).filter((p) => p.athlete?.id && p.stats?.length).map((p) => {
-      const s = Object.fromEntries(p.stats.map((x) => [x.name, x.value])), cambio = minuto(p);
-      const min = p.starter ? (p.subbedOut ? cambio ?? 70 : 90) : p.subbedIn ? 90 - (cambio ?? 70) : 0;
-      return { id: p.athlete.id, n: p.athlete.displayName, p: p.position?.abbreviation || '', tit: p.starter ? 1 : 0, min: min || (p.subbedIn ? 1 : 0), s: CAMPOS.map((c) => Math.max(0, s[c] || 0)) };
-    })
-  }));
-}
+export const { leerJugadores } = globalThis.SPM;
 
 let bajados = 0;
 async function una(l, EN) {

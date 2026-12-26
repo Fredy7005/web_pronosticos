@@ -233,6 +233,19 @@
     }
     return R;
   }
+  // Lo que hizo cada jugador en un partido, sacado del resumen de ESPN. Lo usan el robot y la web.
+  const CAMPOS = ['totalGoals', 'goalAssists', 'totalShots', 'shotsOnTarget', 'foulsCommitted', 'foulsSuffered', 'yellowCards', 'redCards', 'saves'];
+  const minuto = (p) => { const m = /(\d+)/.exec((p.plays || []).find((x) => x.substitution)?.clock?.displayValue || ''); return m ? Math.min(90, +m[1]) : null; };
+  function leerJugadores(resumen) {
+    return (resumen.rosters || []).map((r) => ({
+      id: r.team.id,
+      j: (r.roster || []).filter((p) => p.athlete?.id && p.stats?.length).map((p) => {
+        const s = Object.fromEntries(p.stats.map((x) => [x.name, x.value])), cambio = minuto(p);
+        const min = p.starter ? (p.subbedOut ? cambio ?? 70 : 90) : p.subbedIn ? 90 - (cambio ?? 70) : 0;
+        return { id: p.athlete.id, n: p.athlete.displayName, p: p.position?.abbreviation || '', tit: p.starter ? 1 : 0, min: min || (p.subbedIn ? 1 : 0), s: CAMPOS.map((c) => Math.max(0, s[c] || 0)) };
+      })
+    }));
+  }
   // ---------- mercados por jugador ----------
   // Cada partido de un jugador: [fecha, rival, en casa, minutos, titular, goles, asistencias, tiros, a puerta, faltas, recibidas, amarillas, rojas, paradas]
   // c: columna · l: líneas · pr: minutos de la media de su puesto que se mezclan · r: dispersión · riv: cuenta el rival
@@ -359,5 +372,5 @@ function conAsistencias(ev, A) {
   }
   return R;
 }
-globalThis.SPM = { zona, parejas, duelos, sinEstadisticas, esGol, sucesos, leeAsistencias, conAsistencias, MJ, calcJugadores, FAM, ES, nuevoEstado, equipo, descanso, suma, foto, cierra, fotoDe, sinMargen, afina, dato, matriz, goles, deMedias, ajustar, esperados, conteo, golesPropios, partido, opciones, descansoFinal, total, propio, gana, sobre, signo };
+globalThis.SPM = { zona, parejas, duelos, sinEstadisticas, esGol, sucesos, leeAsistencias, conAsistencias, MJ, leerJugadores, calcJugadores, FAM, ES, nuevoEstado, equipo, descanso, suma, foto, cierra, fotoDe, sinMargen, afina, dato, matriz, goles, deMedias, ajustar, esperados, conteo, golesPropios, partido, opciones, descansoFinal, total, propio, gana, sobre, signo };
 })();

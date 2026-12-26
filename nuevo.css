@@ -103,7 +103,7 @@
 
 .mj{text-align:left}.mj h2{margin:0 0 8px}.mj .panel{margin-bottom:12px;padding:14px}
 .mj td small{display:block;font-weight:500;font-size:11px;color:#94a3b8}.mj td.izq{min-width:130px;white-space:normal}.mj td.izq b{color:#fff}
-.mj-p b{color:#6ee7b7;white-space:nowrap}.mj-p.no b{color:#8d99af}.mj-p.si{background:#0b3b2e}.mj td.num{white-space:nowrap}
+.mj-p b{color:#6ee7b7;white-space:nowrap}.mj-p.no{background:#141b2b}.mj-p.no b{color:#8d99af}.mj-nj td *{color:#64748b!important}.mj-p.si{background:#0b3b2e}.mj td.num{white-space:nowrap}
 .mj .tiras{flex-wrap:wrap;overflow:visible}
 
 /* Ficha: barra de probabilidades, destacados y nota de cada celda */

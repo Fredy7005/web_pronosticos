@@ -162,6 +162,8 @@ window.SP = (() => {
       EVV.set(p.i, Object.assign([...v.ev], { con: v.asFin || !v.n }));
       return r;
     }
+    // Identificador de ESPN de un partido terminado que se leyó en directo.
+    const idFin = (p) => (V[p.i]?.e === 'fin' && !V[p.i].pro ? V[p.i].id : null);
     const punto = (v) => (v.e === 'juego' || v.e === 'sin' ? '<i class="punto"></i>' : '');
     const PIEZA = {
       chip: (p, v) => `${punto(v)}${esc(v.t)}`,
@@ -198,7 +200,7 @@ window.SP = (() => {
         reloj = setInterval(paso, 30000); document.addEventListener('visibilitychange', paso);
       }
     }
-    return { mira, estado, activo, jugando, enLista, fin, chip, marca, conMarcador };
+    return { mira, estado, activo, jugando, enLista, fin, idFin, chip, marca, conMarcador };
   })();
   const crudos = async (web) => { const { ligas } = await estatico(); return (web === 'TODAS' ? Object.values(ligas).flat() : ligas[web] || []).map((q) => q.crudo); };
   // Añade a los datos de una liga los partidos que acaban de terminar y el robot aún no ha recogido.
@@ -608,7 +610,7 @@ window.SP = (() => {
 
   // ---------- análisis dentro de la ficha ----------
   const ficha = seguro(async (el, id) => {
-    const lid = id.split('-')[0], [D, p, TJ] = await Promise.all([datosLiga(lid), buscarCrudo(id), json(`jugadores/${lid}.json`).catch(() => null)]);
+    const lid = id.split('-')[0], [D, p] = await Promise.all([datosLiga(lid), buscarCrudo(id)]), TJ = p && await jugadoresDe(p);
     if (!p) { el.innerHTML = '<div class="panel vacio">No se han encontrado los datos para este encuentro.</div>'; return; }
     const fin = !!p.g, H = esc(nomb(p.h)), A = esc(nomb(p.a));
     const temp = D.partidos.filter((x) => x.d < p.d && x.i !== p.i), previos = [...D.previa, ...temp].filter((x) => x.d < p.d && x.i !== p.i);
@@ -667,17 +669,34 @@ window.SP = (() => {
 
   // ---------- mercados por jugador ----------
   const PUESTO = { G: 'Portero', D: 'Defensa', M: 'Medio', F: 'Delantero' };
+  // Datos de jugadores de la liga de ese partido. Si acaba de terminar y el robot aún no lo ha recogido, lo que hizo cada uno se lee de ESPN.
+  const leidosJ = {};
+  const jugadoresDe = (p) => (leidosJ[p.i + (p.g ? '' : '-')] ??= (async () => {
+    const l = p.i.split('-')[0], T = await json(`jugadores/${l}.json`).catch(() => null), id = p.g && vivo.idFin(p), dia = p.d.slice(0, 10); if (!T || !id || T.v.includes(id)) return T;
+    try {
+      const s = (await json('envivo.json'))[l].s, r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${s}/summary?event=${id}`, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status);
+      const X = await r.json(), casa = Object.fromEntries((X.rosters || []).map((x) => [x.team.id, x.homeAway === 'home'])), rs = SPM.leerJugadores(X); if (rs.length !== 2 || rs.some((x) => x.j.length < 11)) throw new Error('sin alineaciones');
+      for (const { id: q, j } of rs) {
+        const [e, rival] = casa[q] ? [p.h, p.a] : [p.a, p.h], E = (T.eq[e] ??= { d: [], j: {} }); E.d.push(p.d); E.d.sort();
+        for (const x of j) { const J = (E.j[x.id] ??= { n: x.n, p: x.p === 'SUB' ? '' : x.p, u: '', m: [] }); if (p.d > J.u) J.u = p.d; if (x.min) { J.m.push([dia, rival, casa[q] ? 1 : 0, x.min, x.tit, ...x.s]); J.m.sort((a, b) => (a[0] < b[0] ? -1 : 1)); } }
+      }
+      T.v.push(id);
+    } catch (e) { console.warn('Jugadores del partido:', p.i, e.message); delete leidosJ[p.i]; }
+    return T;
+  })());
   const jugadores = async (el, p) => {
     if (!el) return;
-    const l = p.i.split('-')[0], [T, D] = await Promise.all([json(`jugadores/${l}.json`).catch(() => null), datosLiga(l).catch(() => null)]), eqs = T ? calcJugadores(T, p, D && SPM.partido(D, p)) : [];
+    const l = p.i.split('-')[0], [T, D] = await Promise.all([jugadoresDe(p), datosLiga(l).catch(() => null)]), eqs = T ? calcJugadores(T, p, D && SPM.partido(D, p)) : [];
     if (!eqs.some((x) => x.js.length)) { el.innerHTML = 'Todavía no hay datos de jugadores de esta competición.'; return; }
     const f = { k: eqs.some((x) => x.js.some((j) => j.P.tiro)) ? 'tiro' : 'gol', e: '' };
+    // Partido terminado: verde lo que se cumplió, gris oscuro lo que no, y apagado quien no jugó.
+    const jugo = (j) => Object.values(j.P).some((q) => q.real !== null), hay = !!p.g && eqs.some((x) => x.js.some(jugo));
     const pinta = () => {
       const M = MJ[f.k];
       el.innerHTML = `<div class="sp mj"><div class="tiras">${fichas(Object.entries(MJ).filter(([k]) => eqs.some((x) => x.js.some((j) => j.P[k]))).map(([k, x]) => [k, x.n]), f.k, 'k')}</div><div class="tiras">${fichas([['', 'Los dos equipos'], [p.h, esc(nomb(p.h))], [p.a, esc(nomb(p.a))]], f.e, 'e')}</div>${eqs.filter((x) => !f.e || x.e === f.e).map(({ e, js }) => {
-        const xs = js.filter((j) => j.P[f.k]).sort((a, b) => b.P[f.k].x[0] - a.P[f.k].x[0]);
-        return `<section class="panel"><h2><a class="ir" href="${urlE(l, e)}">${equipoH(e, l)}</a></h2>${xs.length ? `<div class="tabla-c"><table><thead><tr><th class="izq">Jugador</th>${M.l.map((n) => `<th>${f.k === 'amar' ? 'Amarilla' : f.k === 'gol' && n === 1 ? 'Marca' : f.k === 'asis' ? 'Asiste' : f.k === 'part' && n === 1 ? 'Marca o asiste' : n + ' o más'}</th>`).join('')}<th>Media</th><th>Últimos 5</th></tr></thead><tbody>${xs.map((j) => { const q = j.P[f.k]; return `<tr><td class="izq"><b>${esc(j.n)}</b><small>${PUESTO[j.l]} · titular ${j.tit} de ${j.de}</small></td>${q.x.map((x, i) => { const ok = q.real === null ? null : q.real >= M.l[i]; return `<td class="mj-p ${ok === null ? '' : ok ? 'si' : 'no'}"><b>${ok === null ? '' : ok ? '✓ ' : '✕ '}${pc(x)}</b><small>${x > 0.005 ? nf(1 / x) : '-'}</small></td>`; }).join('')}<td>${nf(q.media, 1)}</td><td class="num suave">${q.ult.join(' · ')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="suave">Sin datos suficientes.</p>'}</section>`;
-      }).join('')}<p class="peq suave">El porcentaje es la probabilidad si sale de titular, y debajo va la cuota justa. Sale de sus partidos de esta competición, su puesto, sus minutos y lo que se espera de su equipo contra ese rival. No son cuotas de las casas. Mira la alineación antes: no sabemos lesiones ni sanciones.</p></div>`;
+        const xs = js.filter((j) => j.P[f.k]).sort((a, b) => (hay && (b.P[f.k].real !== null) - (a.P[f.k].real !== null)) || b.P[f.k].x[0] - a.P[f.k].x[0]);
+        return `<section class="panel"><h2><a class="ir" href="${urlE(l, e)}">${equipoH(e, l)}</a></h2>${xs.length ? `<div class="tabla-c"><table><thead><tr><th class="izq">Jugador</th>${M.l.map((n) => `<th>${f.k === 'amar' ? 'Amarilla' : f.k === 'gol' && n === 1 ? 'Marca' : f.k === 'asis' ? 'Asiste' : f.k === 'part' && n === 1 ? 'Marca o asiste' : n + ' o más'}</th>`).join('')}<th>Media</th><th>Últimos 5</th></tr></thead><tbody>${xs.map((j) => { const q = j.P[f.k]; return `<tr class="${hay && q.real === null ? 'mj-nj' : ''}"><td class="izq"><b>${esc(j.n)}</b><small>${hay && !jugo(j) ? 'No jugó' : hay && q.real === null ? 'Sin datos de este partido' : `${PUESTO[j.l]} · titular ${j.tit} de ${j.de}`}</small></td>${q.x.map((x, i) => { const ok = q.real === null ? null : q.real >= M.l[i]; return `<td class="mj-p ${ok === null ? '' : ok ? 'si' : 'no'}"><b>${ok === null ? '' : ok ? '✓ ' : '✕ '}${pc(x)}</b><small>${x > 0.005 ? nf(1 / x) : '-'}</small></td>`; }).join('')}<td>${nf(q.media, 1)}</td><td class="num suave">${q.ult.join(' · ')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="suave">Sin datos suficientes.</p>'}</section>`;
+      }).join('')}${p.g ? `<p class="peq suave">${hay ? 'En verde, lo que se cumplió. En gris oscuro, lo que no.' : 'Todavía no tenemos lo que hizo cada jugador en este partido. Saldrá en unas horas.'}</p>` : ''}<p class="peq suave">El porcentaje es la probabilidad si sale de titular, y debajo va la cuota justa. Sale de sus partidos de esta competición, su puesto, sus minutos y lo que se espera de su equipo contra ese rival. No son cuotas de las casas. Mira la alineación antes: no sabemos lesiones ni sanciones.</p></div>`;
     };
     el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) f.k = b.dataset.k; else if (b.dataset.e !== undefined) f.e = b.dataset.e; pinta(); };
     pinta();
