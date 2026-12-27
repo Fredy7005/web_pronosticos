@@ -266,6 +266,32 @@
     const o = {}; for (const r of resumen.rosters || []) { const ts = (r.roster || []).filter((p) => p.starter && p.athlete?.id); if (ts.length !== 11) return null; for (const p of ts) o[p.athlete.id] = p.position?.abbreviation || ''; }
     return Object.keys(o).length === 22 ? o : null;
   }
+  // Puesto de ESPN -> [altura en el campo, lado]. Altura: portero 0, defensa 1, mediapunta 4, delantero 5. Lado: de -2 (izquierda) a 2 (derecha).
+  const HONDO = { G: 0, CD: 1, LB: 1, RB: 1, LWB: 1.5, RWB: 1.5, SW: 1.9, DM: 2, CM: 3, LM: 3, RM: 3, AM: 4, LW: 4.5, RW: 4.5, LF: 4.5, RF: 4.5, LCF: 4.6, RCF: 4.6, CF: 4.6, F: 5 };
+  const sitio = (a) => { const [b, z] = String(a || '').split('-'), h = HONDO[b] ?? { D: 1, M: 3, F: 5 }[b.slice(-1)] ?? 3; return [h, z ? (z === 'L' ? -1 : 1) : /^L/.test(b) ? -2 : /^R/.test(b) ? 2 : 0]; };
+  // Reparte un once en líneas, de la portería al ataque. Con sistema (4-2-3-1), según sus números; sin él, por puestos.
+  function lineasOnce(js, sis) {
+    const xs = js.map((j) => ({ j, s: sitio(j.p) })).sort((a, b) => a.s[0] - b.s[0]), ns = String(sis || '').split('-').map(Number), R = [];
+    if (ns.length > 1 && ns.reduce((a, b) => a + b, 0) === 10 && xs.length === 11) { let i = 0; for (const n of [1, ...ns]) { R.push(xs.slice(i, i + n)); i += n; } }
+    else { // z: zona donde suele jugar (1 portero, 2 y 3 defensa, 4 y 5 medio, 6 delantero). Con muchos medios, los mediapuntas van delante.
+      const de = (...z) => xs.filter((x) => z.includes(x.j.z)), M = de(4, 5), at = M.filter((x) => x.s[0] <= 3), ad = M.filter((x) => !at.includes(x));
+      for (const r of [de(1), de(2, 3), ...(M.length > 4 && at.length && ad.length ? [at, ad] : [M]), de(6)]) if (r.length) R.push(r);
+    }
+    return R.flatMap((r) => (r.length > 5 ? [r.slice(0, Math.ceil(r.length / 2)), r.slice(Math.ceil(r.length / 2))] : [r])).map((r) => r.sort((a, b) => a.s[1] - b.s[1]).map((x) => x.j));
+  }
+  // Alineaciones del resumen de ESPN: por equipo { casa, sis, t: titulares, s: suplentes }, o null si aún no han salido.
+  function leerCampo(resumen) {
+    const goles = {}; for (const s of resumen.keyEvents || []) if (s.scoringPlay && !s.shootout && !/own/.test(s.type?.type || '')) { const id = s.participants?.[0]?.athlete?.id; if (id) goles[id] = (goles[id] || 0) + 1; }
+    const R = (resumen.rosters || []).map((r) => { const js = (r.roster || []).filter((p) => p.athlete?.id).map((p) => { const pl = p.plays || [], cam = pl.find((x) => x.substitution)?.clock?.displayValue || ''; return { id: String(p.athlete.id), n: p.athlete.displayName, c: p.athlete.lastName || p.athlete.displayName, d: p.jersey || '', p: p.position?.abbreviation || '', tit: !!p.starter, sale: p.subbedOut ? cam || ' ' : '', entra: p.subbedIn ? cam || ' ' : '', g: goles[p.athlete.id] || 0, am: pl.some((x) => x.yellowCard), ro: pl.some((x) => x.redCard) }; }); return { casa: r.homeAway === 'home', sis: r.formation || '', t: js.filter((j) => j.tit), s: js.filter((j) => !j.tit) }; }).sort((a, b) => b.casa - a.casa);
+    return R.length === 2 && R.every((r) => r.t.length === 11) ? R : null;
+  }
+  // Zona donde más ha salido de titular en sus últimos 5 partidos con puesto conocido
+  const zonaMas = (J, l) => { const n = {}; for (const x of (J?.m || []).filter((y) => y[4] && y[14]).slice(-5)) n[x[14]] = (n[x[14]] || 0) + 1; return +(Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || { G: 1, D: 3, M: 5, F: 6 }[l]); };
+  // Once más probable: el portero y los diez de campo con más probabilidad de ser titulares. En 1.440 onces ya jugados acertó 8,7 de 11 de media.
+  function onceEsperado(T, eqs, e) {
+    const js = (eqs.find((x) => x.e === e)?.js || []).filter((j) => j.pt !== null && j.pt !== undefined).sort((a, b) => b.pt - a.pt), g = js.find((j) => j.l === 'G'), xs = g ? [g, ...js.filter((j) => j.l !== 'G').slice(0, 10)] : [];
+    return xs.length === 11 ? xs.map((j) => ({ id: String(j.id), n: j.n, c: j.n.split(' ').length > 1 ? j.n.split(' ').slice(1).join(' ') : j.n, d: '', p: T.eq[e]?.j[j.id]?.p || j.l, z: j.l === 'G' ? 1 : Math.max(2, zonaMas(T.eq[e]?.j[j.id], j.l)), pt: j.pt })) : null;
+  }
   // ---------- mercados por jugador ----------
   // Cada partido de un jugador: [fecha, rival, en casa, minutos, titular, goles, asistencias, tiros, a puerta, faltas, recibidas, amarillas, rojas, paradas]
   // c: columna · l: líneas · pr: minutos de la media de su puesto que se mezclan · r: dispersión · riv: cuenta el rival
@@ -437,5 +463,5 @@ function conAsistencias(ev, A) {
   }
   return R;
 }
-globalThis.SPM = { zona, parejas, duelos, sinEstadisticas, esGol, sucesos, leeAsistencias, conAsistencias, MJ, leerJugadores, leerOnce, filaJ, calcJugadores, ajusteEquipos, resumeCarrera, zonaDe: (p) => ZONAS.indexOf(zona(p)[0]), FAM, ES, nuevoEstado, equipo, descanso, suma, foto, cierra, fotoDe, sinMargen, afina, dato, matriz, goles, deMedias, enVivo, ajustar, esperados, conteo, golesPropios, partido, opciones, descansoFinal, total, propio, gana, sobre, signo };
+globalThis.SPM = { zona, parejas, duelos, sinEstadisticas, esGol, sucesos, leeAsistencias, conAsistencias, MJ, leerJugadores, leerOnce, leerCampo, lineasOnce, onceEsperado, filaJ, calcJugadores, ajusteEquipos, resumeCarrera, zonaDe: (p) => ZONAS.indexOf(zona(p)[0]), FAM, ES, nuevoEstado, equipo, descanso, suma, foto, cierra, fotoDe, sinMargen, afina, dato, matriz, goles, deMedias, enVivo, ajustar, esperados, conteo, golesPropios, partido, opciones, descansoFinal, total, propio, gana, sobre, signo };
 })();

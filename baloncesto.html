@@ -3,16 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SportPredicts - Baloncesto NBA</title>
-<meta name="description" content="Probabilidades y estadísticas de la NBA: ganador, hándicap, puntos y mercados de jugador.">
+<title>SportPredicts - Baloncesto</title>
+<meta name="description" content="Probabilidades y estadísticas de la NBA y la Euroliga: ganador, hándicap, puntos y mercados de jugador.">
 <meta property="og:title" content="SportPredicts">
-<meta property="og:description" content="Probabilidades y estadísticas de la NBA: ganador, hándicap, puntos y mercados de jugador.">
+<meta property="og:description" content="Probabilidades y estadísticas de la NBA y la Euroliga: ganador, hándicap, puntos y mercados de jugador.">
 <meta property="og:image" content="img/icono-512.png">
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="nuevo.css?v=20">
+<link rel="stylesheet" href="nuevo.css?v=22">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="img/icono.svg" type="image/svg+xml">
 <meta name="theme-color" content="#020617">
@@ -39,7 +39,7 @@
 
     <nav class="hidden lg:flex items-center gap-1 xl:gap-2 text-xs font-semibold text-slate-300">
         <a href="baloncesto.html" data-nb="partidos" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
-            <span>🏀</span> Partidos NBA
+            <span>🏀</span> Partidos
         </a>
         <a href="baloncesto.html?ver=pronosticos" data-nb="pronosticos" class="nav-item px-3 py-2 rounded-xl hover:bg-slate-900 hover:text-emerald-400 transition flex items-center gap-1.5 whitespace-nowrap">
             <span>🎯</span> Pronósticos
@@ -69,7 +69,7 @@
 <!-- ================= MENÚ DESPLEGABLE MÓVIL ================= -->
 <div id="menu-movil" class="hidden lg:hidden w-full bg-slate-900/98 backdrop-blur-xl border-b border-slate-800 px-5 py-5 flex flex-col gap-2 text-xs font-semibold text-slate-200 sticky top-[57px] z-40 shadow-2xl">
     <a href="baloncesto.html" data-nb="partidos" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
-        <span class="text-base">🏀</span> Partidos NBA
+        <span class="text-base">🏀</span> Partidos
     </a>
     <a href="baloncesto.html?ver=pronosticos" data-nb="pronosticos" class="py-2.5 px-3 rounded-xl hover:bg-slate-800/70 transition flex items-center gap-2.5">
         <span class="text-base">🎯</span> Pronósticos
@@ -138,14 +138,16 @@
     </div>
 </div>
 
-<script src="deporte.js?v=6"></script>
-<script src="coefb.js?v=6"></script>
-<script src="modelob.js?v=6"></script>
-<script src="baloncesto.js?v=6"></script>
+<script src="deporte.js?v=7"></script>
+<script src="coefb.js?v=7"></script>
+<script src="coefe.js?v=7"></script>
+<script src="modelob.js?v=7"></script>
+<script src="euroliga.js?v=7"></script>
+<script src="baloncesto.js?v=7"></script>
 <script src="escudos.js?v=2"></script>
 <script src="coeficientes.js?v=7"></script>
-<script src="modelo.js?v=13"></script>
-<script src="nuevo.js?v=33"></script>
+<script src="modelo.js?v=14"></script>
+<script src="nuevo.js?v=35"></script>
 <script src="app.js?v=69"></script>
 <script>
 

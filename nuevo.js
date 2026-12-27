@@ -649,6 +649,19 @@ window.SP = (() => {
   }
   const clavesJ = (hay) => Object.keys(MJ).filter(hay).map((k) => [k, sinEmoji(MJ[k].n)]);
 
+  // ---------- alineaciones ----------
+  const jugC = (j) => `<div class="al-j" title="${esc(j.n)}"><span class="al-c">${j.pt !== undefined ? pc(j.pt) : esc(j.d || '-')}${j.g ? `<i class="al-g" title="Goles">⚽${j.g > 1 ? j.g : ''}</i>` : ''}${j.am || j.ro ? `<i class="al-t ${j.ro ? 'r' : ''}" title="${j.ro ? 'Roja' : 'Amarilla'}"></i>` : ''}</span><b>${esc(j.c)}</b>${j.sale ? `<small class="rojo">↓ ${esc(j.sale)}</small>` : ''}</div>`;
+  const mitadC = (js, sis, arriba) => { const L = SPM.lineasOnce(js, sis).map((r) => (arriba ? [...r].reverse() : r)); return `<div class="al-m">${(arriba ? L : [...L].reverse()).map((r) => `<div class="al-f">${r.map(jugC).join('')}</div>`).join('')}</div>`; };
+  const campoH = (p, l, A, B, sA, sB) => { const cab = (e, s) => `<div class="al-e">${equipoH(e, l)}${s ? `<span>${esc(s)}</span>` : ''}</div>`; return `<section class="panel al">${cab(p.h, sA)}<div class="al-v">${mitadC(A, sA, true)}${mitadC(B, sB, false)}</div>${cab(p.a, sB)}</section>`; };
+  function alineacionH(p, l, c, prob) {
+    if (c?.campo) {
+      const [A, B] = c.campo, sup = (e, x) => `<div><h2>${equipoH(e, l)}</h2>${[...x.s].sort((a, b) => !!b.entra - !!a.entra || parseInt(a.entra) - parseInt(b.entra)).map((j) => `<p class="al-s ${j.entra ? '' : 'suave'}"><span>${esc(j.d)}</span>${esc(j.n)}${j.g ? ' ⚽' + (j.g > 1 ? j.g : '') : ''}${j.ro ? ' <i class="al-t r"></i>' : j.am ? ' <i class="al-t"></i>' : ''}${j.entra ? ` <small class="verde">↑ ${esc(j.entra)}</small>` : ''}</p>`).join('')}</div>`;
+      return campoH(p, l, A.t, B.t, A.sis, B.sis) + `<section class="panel"><p class="suave peq" style="margin:0 0 10px">Suplentes</p><div class="dos">${sup(p.h, A)}${sup(p.a, B)}</div></section>`;
+    }
+    if (p.g || Date.now() > +new Date(p.d) + 15 * 6e4) return `<div class="panel vacio">${c?.ya ? 'La fuente no da las alineaciones de este partido.' : 'Cargando las alineaciones...'}</div>`;
+    return '<div class="aviso">La alineación oficial todavía no ha salido: suele aparecer aquí una hora antes del partido. ' + (prob ? 'Mientras, este es el once más probable según nuestro modelo, que acierta de media 8 o 9 de los 11. No sabe lesiones ni sanciones.' : 'Aún no hay partidos suficientes para calcular un once probable.') + '</div>' + (prob ? campoH(p, l, prob[0], prob[1]) + '<p class="peq suave">El número de cada jugador es la probabilidad de que salga de titular.</p>' : '');
+  }
+
   // ---------- análisis dentro de la ficha ----------
   const ficha = seguro(async (el, id) => {
     const lid = id.split('-')[0], [D, p] = await Promise.all([datosLiga(lid), buscarCrudo(id)]), TJ = p && await jugadoresDe(p);
@@ -660,6 +673,7 @@ window.SP = (() => {
     T.Resumen = () => `<div class="dos"><section class="panel"><h2>${pc0.estimado ? 'Probabilidades según el modelo' : 'Probabilidades según las casas'}</h2>${pr ? `<div class="prob">${pr.map((x, i) => `<span class="${'abc'[i]}" style="flex:${x}">${pc(x)}</span>`).join('')}</div><div class="prob-l"><span>${H}</span><span>Empate</span><span>${A}</span></div><p class="peq suave">${pc0.estimado ? 'Salen de nuestro modelo: no hay cuotas de este partido.' : 'Sacadas de las cuotas, quitando el margen de la casa.'}</p>` : '<p class="suave">Todavía no hay cuotas de este partido.</p>'}${p.ar ? `<p>Árbitro: <b>${esc(p.ar)}</b></p>` : ''}</section>
       <section class="panel"><h2>Forma en esta liga</h2>${temp.length ? [p.h, p.a].map((e) => { const x = deEquipo(temp, e); return `<div class="fila" style="padding:10px 0"><div><a href="${urlE(lid, e)}">${equipoH(e, lid)}</a><div class="peq suave">${x.length ? `${nf(media(x.map((y) => valor(y, e, 'g', 'favor'))), 1)} goles a favor y ${nf(media(x.map((y) => valor(y, e, 'g', 'contra'))), 1)} en contra` : 'Sin partidos esta temporada'}</div></div>${forma(temp, e)}</div>`; }).join('') : '<p class="suave">Todavía no hay partidos jugados.</p>'}</section></div>
       ${fin && p.s ? `<section class="panel"><h2>Estadísticas del partido</h2>${Object.keys(STATS).filter((k) => k !== 'g' && dato(p, k)).map((k) => comp(STATS[k].n, ...dato(p, k), STATS[k].d || 0)).join('')}</section>` : ''}`;
+    const AL = { c: null, prob: null }; T.Alineación = () => alineacionH(p, lid, AL.c, AL.prob);
     const AJ = TJ && analisisJ(TJ, D, p), fj = { e: p.h, k: 'tiro', l: 1, n: 10, d: 'todo' }, ft = { e: '', k: '', m: '0.7', c: '1', o: 'si', v: 12 };
     if (AJ && AJ.eqs.some((x) => x.js.length) && AJ.nDeja(p.h) + AJ.nDeja(p.a)) {
       const ks = clavesJ(AJ.hay); if (!AJ.hay('tiro')) fj.k = ks[0][0];
@@ -688,11 +702,14 @@ window.SP = (() => {
       const xs = previos.filter((x) => x.ar === p.ar && suma(x, 'y') !== null), to = previos.filter((x) => suma(x, 'y') !== null), fa = xs.filter((x) => x.f);
       return xs.length ? `<div class="kpis"><div class="kpi"><b>${nf(media(xs.map((x) => suma(x, 'y'))), 1)}</b><span>tarjetas por partido</span></div><div class="kpi"><b>${nf(media(to.map((x) => suma(x, 'y'))), 1)}</b><span>media de la liga</span></div><div class="kpi"><b>${fa.length ? nf(media(fa.map((x) => suma(x, 'f'))), 1) : '-'}</b><span>faltas por partido</span></div><div class="kpi"><b>${xs.length}</b><span>partidos en dos temporadas</span></div></div>` : `<div class="panel vacio">No hay partidos anteriores de ${esc(p.ar)} en esta liga.</div>`;
     };
+    if (!fin && TJ) try { const E = calcJugadores(TJ, p, SPM.partido(D, p)), xs = [p.h, p.a].map((e) => SPM.onceEsperado(TJ, E, e)); if (xs.every(Boolean)) AL.prob = xs; } catch (e) { console.warn('Once probable:', e.message); }
     const { caja, pinta } = pestanas(el, T);
+    const hayAl = fin || Date.now() > new Date(p.d) - 5 * 36e5, leeAl = async () => { if (!fin && Date.now() < new Date(p.d) - 80 * 6e4) return; const c = await leeOnce(p); c.ya = 1; AL.c = c; if (el.querySelector('[data-t="Alineación"]')?.getAttribute('aria-selected') === 'true') pinta(); };
+    if (hayAl) { leeAl(); if (!fin) { clearInterval(el._ral); el._ral = setInterval(() => { if (!el.isConnected || AL.c?.acab) clearInterval(el._ral); else if (!document.hidden) leeAl(); }, 6e4); } }
     // Accesos directos bajo la cabecera del partido
     const at = document.getElementById('sp-atajos'), ve = (t) => { const b = [...el.querySelectorAll('.tabs [data-t]')].find((x) => x.dataset.t === t); if (b) { b.click(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
-    if (at && T.Jugadores) { at.innerHTML = '<button type="button" class="ficha-f" data-ve="Jugadores">👤 Jugadores partido a partido</button><button type="button" class="ficha-f" data-ve="Tendencias">🔥 Tendencias</button>' + (T.Duelos ? '<button type="button" class="ficha-f" data-ve="Duelos">⚔️ Duelos</button>' : ''); at.onclick = (e) => { const b = e.target.closest('[data-ve]'); if (b) ve(b.dataset.ve); }; }
-    if (param('ver')) setTimeout(() => ve({ jugadores: 'Jugadores', tendencias: 'Tendencias', duelos: 'Duelos' }[param('ver')]), 150);
+    if (at && T.Jugadores) { at.innerHTML = '<button type="button" class="ficha-f" data-ve="Alineación">👕 Alineación</button><button type="button" class="ficha-f" data-ve="Jugadores">👤 Jugadores partido a partido</button><button type="button" class="ficha-f" data-ve="Tendencias">🔥 Tendencias</button>' + (T.Duelos ? '<button type="button" class="ficha-f" data-ve="Duelos">⚔️ Duelos</button>' : ''); at.onclick = (e) => { const b = e.target.closest('[data-ve]'); if (b) ve(b.dataset.ve); }; }
+    if (param('ver')) setTimeout(() => ve({ alineacion: 'Alineación', jugadores: 'Jugadores', tendencias: 'Tendencias', duelos: 'Duelos' }[param('ver')]), 150);
     caja.onchange = (e) => { const c = e.target.dataset.cj; if (!c) return; if (c[0] === 't') { ft[c[1]] = e.target.value; ft.v = 12; } else { fj[c] = e.target.value; if (c === 'k') fj.l = MJ[fj.k].l[0]; } pinta(); caja.querySelector('[data-cj="' + c + '"]')?.focus({ preventScroll: true }); };
     caja.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
@@ -735,7 +752,7 @@ window.SP = (() => {
       try {
         const id = await vivo.idDe(p), s = id && (await json('envivo.json'))[p.l || p.i.split('-')[0]].s; if (!id) return;
         const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${s}/summary?event=${id}`, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status);
-        const X = await r.json(), st = X.header?.competitions?.[0]?.status?.type || {}; c.o = SPM.leerOnce(X) || c.o;
+        const X = await r.json(), st = X.header?.competitions?.[0]?.status?.type || {}; c.o = SPM.leerOnce(X) || c.o; c.campo = SPM.leerCampo(X) || c.campo; c.acab = !!st.completed;
         if (st.state === 'in' || st.completed) {
           const js = SPM.leerJugadores(X).flatMap((x) => x.j), hay = js.some((x) => x.s[2] + x.s[4] + x.s[5] > 0); // si la fuente no da tiros ni faltas de nadie, no se enseña nada
           if (hay) { c.j = Object.fromEntries(js.filter((x) => x.min).map((x) => [x.id, { s: x.s, sale: !!x.tit && x.min < 90 }])); c.fin = !!st.completed; }
@@ -749,7 +766,7 @@ window.SP = (() => {
   const lleva = (x, k) => { const m = MJ[k], n = x.s[m.c - 5] + (m.c2 ? x.s[m.c2 - 5] : 0); return k === 'amar' ? Math.min(1, n) : n; };
   const jugadores = async (el, p) => {
     if (!el) return;
-    const l = p.i.split('-')[0], [T, D, once, V0] = await Promise.all([jugadoresDe(p), datosLiga(l).catch(() => null), alineacion(p), llevanJ(p)]), MP = D && SPM.partido(D, p), eqs = T ? calcJugadores(T, p, once ? { ...MP, once } : MP) : [];
+    const l = p.i.split('-')[0], [T, D, once0, V0] = await Promise.all([jugadoresDe(p), datosLiga(l).catch(() => null), alineacion(p), llevanJ(p)]), MP = D && SPM.partido(D, p); let once = once0, eqs = T ? calcJugadores(T, p, once ? { ...MP, once } : MP) : [];
     if (!eqs.some((x) => x.js.length)) { el.innerHTML = 'Todavía no hay datos de jugadores de esta competición.'; return; }
     const f = { k: eqs.some((x) => x.js.some((j) => j.P.tiro)) ? 'tiro' : 'gol', e: '' };
     // Partido terminado: verde lo que se cumplió, gris oscuro lo que no, y apagado quien no jugó.
@@ -764,7 +781,7 @@ window.SP = (() => {
     };
     el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) f.k = b.dataset.k; else if (b.dataset.e !== undefined) f.e = b.dataset.e; pinta(); };
     pinta(); clearInterval(el._rj);
-    if (tocaOnce(p)) el._rj = setInterval(async () => { if (!el.isConnected || V?.fin) { clearInterval(el._rj); return; } if (document.hidden) return; const n = await llevanJ(p); if (n) { V = n; pinta(); } }, 6e4);
+    if (!p.g && Date.now() > new Date(p.d) - 5 * 36e5) el._rj = setInterval(async () => { if (!el.isConnected || V?.fin) { clearInterval(el._rj); return; } if (document.hidden) return; if (!once && (once = await alineacion(p))) { eqs = calcJugadores(T, p, { ...MP, once }); pinta(); } const n = await llevanJ(p); if (n) { V = n; pinta(); } }, 6e4);
   };
 
   // ---------- rachas ----------
