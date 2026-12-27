@@ -34,8 +34,11 @@ window.SP = (() => {
   const cache = {};
   const json = (f) => (cache[f] ??= fetch('datos/' + f, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); }).catch((e) => { delete cache[f]; throw e; }));
   const indice = () => json('indice.json');
+  // Jugadores de una liga, con lo que hicieron en las temporadas anteriores
+  const datosJ = (l) => Promise.all([json(`jugadores/${l}.json`), json(`carrera/${l}.json`).catch(() => null)]).then(([T, car]) => { if (car) T.car = car; return T; });
   const proximos = () => json('proximos.json').catch(() => ({ cal: [], c85: {} })); // partidos de las próximas semanas, aún sin cuotas
-  const datosLiga = (l) => (SIN_STATS.includes(l) ? Promise.resolve({ partidos: [], previa: [] }) : json(`liga/${l}.json`).catch((e) => { if (/ 404/.test(e.message)) return { partidos: [], previa: [] }; throw e; }));
+  const SIN_AJUSTE = ['EC', 'SC2', 'SC3', 'KOR', 'CL', 'EL', 'ECL', 'LIB']; // sin datos de jugadores, o copas
+  const datosLiga = (l) => (SIN_STATS.includes(l) ? Promise.resolve({ partidos: [], previa: [] }) : Promise.all([json(`liga/${l}.json`), SIN_AJUSTE.includes(l) ? null : json(`ajuste/${l}.json`).catch(() => null)]).then(([D, J]) => { if (J) D.aj = J.p; return D; }).catch((e) => { if (/ 404/.test(e.message)) return { partidos: [], previa: [] }; throw e; }));
   const INTERCAMBIO = /exchange|matchbook|smarkets|^betfair$/i; // cobran comisión: no se comparan con las casas
   const mejorCasa = (p, i) => { let m = null; for (const [c, t] of Object.entries(p.casas || {})) if (!INTERCAMBIO.test(c) && (!m || t[i] > m.cuota)) m = { casa: c, cuota: t[i] }; return m; };
   const CL = ['local', 'empate', 'visitante'];
@@ -83,6 +86,15 @@ window.SP = (() => {
   // ---------- partidos en vivo ----------
   // El marcador se lee del mismo sitio que los resultados (ESPN), directamente desde el navegador y sin gastar créditos.
   // Solo se pregunta por las ligas con partidos empezados, cada 30 segundos y con la página a la vista.
+  const MV = new Map(); // goles que daba el modelo antes de empezar, para las probabilidades en directo
+  // Probabilidades con el marcador y el minuto de ahora. '' si no se puede (prórroga, sin minuto, sin modelo).
+  function ahoraH(p, v) {
+    const m = MV.get(p.i), x = /^(\d+)'?(?:\+(\d+))?/.exec(v.t || ''), des = v.t === 'Descanso'; if (!m || v.e !== 'juego' || v.pro || (!x && !des)) return '';
+    const min = des ? 45 : +x[1], extra = des ? 0 : +(x[2] || 0), parte = des || v.per === 2 || min > 45 ? 2 : 1, rojas = v.rd || [0, 1].map((i) => (v.ev || []).filter((e) => e[0] === i && e[2] === 'r').length);
+    const a = SPM.enVivo(m, { g: v.g, parte, min: parte === 2 ? Math.min(45, Math.max(0, min - 45)) : min, extra: extra || (min === 45 && parte === 1) || min >= 90 ? Math.max(extra, 1) : 0, rojas }); if (!a) return '';
+    const pr = [a.h, a.x, Math.max(0, 1 - a.h - a.x)], n = v.g[0] + v.g[1], ls = [n + 0.5, n + 1.5], fila = (t, y) => '<div class="aho-f"><span>' + t + '</span><b class="verde">' + pc(y) + '</b><small>' + (y > 0.01 ? nf(1 / y) : '-') + '</small></div>';
+    return '<div class="aho"><h3>Probabilidades ahora</h3><div class="prob">' + pr.map((y, i) => (y >= 0.005 ? '<span class="' + 'abc'[i] + '" style="flex:' + y + '">' + (y > 0.06 ? pc(y) : '') + '</span>' : '')).join('') + '</div><div class="prob-l"><span>' + esc(nomb(p.h)) + ' ' + pc(pr[0]) + '</span><span>Empate ' + pc(pr[1]) + '</span><span>' + esc(nomb(p.a)) + ' ' + pc(pr[2]) + '</span></div>' + ls.map((l) => fila('Más de ' + nf(l, 1) + ' goles', a.mas(l))).join('') + (v.g[0] && v.g[1] ? '' : fila('Ambos marcan', a.btts)) + '<p class="peq suave">Cambian con el marcador, el minuto y las expulsiones. No saben quién está atacando ni quién se ha lesionado. Al lado va la cuota justa.</p></div>';
+  }
   const vivo = (() => {
     const H = 36e5, V = mem.lee('vivo2', {}), pedido = {}; let M = {}, ps = [], aviso = null, reloj = null, firma = '';
     for (const i in V) if (!V[i].fin || Date.now() - V[i].ts > 4 * 24 * H) delete V[i]; // solo se guardan los terminados
@@ -92,7 +104,7 @@ window.SP = (() => {
       const C = e.competitions[0], T = e.status.type, lados = ['home', 'away'].map((x) => C.competitors.find((c) => c.homeAway === x));
       const v = { ts: Date.now(), id: e.id, g: lados.map((c) => +c.score || 0) }, n = T.name, r = e.status.displayClock || '';
       v.e = T.completed ? 'fin' : /POSTPONED|CANCELED|ABANDONED|SUSPENDED|FORFEIT/.test(n) ? 'no' : T.state === 'pre' ? 'pre' : 'juego';
-      v.pro = v.e === 'fin' ? /_(PEN|AET)$/.test(n) : e.status.period > 2;
+      v.per = e.status.period; v.pro = v.e === 'fin' ? /_(PEN|AET)$/.test(n) : e.status.period > 2;
       v.t = v.e === 'fin' ? (/_PEN$/.test(n) ? 'Final, en los penaltis' : v.pro ? 'Final, con prórroga' : 'Final') : v.e === 'no' ? (/POSTPONED/.test(n) ? 'Aplazado' : /CANCELED/.test(n) ? 'Cancelado' : 'Suspendido') : v.e === 'pre' ? 'A punto de empezar'
         : /SHOOTOUT/.test(n) ? 'Penaltis' : /HALFTIME/.test(n) ? (v.pro ? 'Descanso de la prórroga' : 'Descanso') : /DELAYED/.test(n) ? 'Interrumpido' : v.pro ? `Prórroga ${r}` : r || 'En juego';
       const pen = lados.map((c) => c.shootoutScore); if (pen.every((x) => Number.isFinite(+x) && x !== null && x !== '')) v.pen = pen.map(Number);
@@ -164,6 +176,14 @@ window.SP = (() => {
     }
     // Identificador de ESPN de un partido terminado que se leyó en directo.
     const idFin = (p) => (V[p.i]?.e === 'fin' && !V[p.i].pro ? V[p.i].id : null);
+    // Identificador de ESPN de cualquier partido, también antes de empezar.
+    const tableros = {};
+    async function idDe(p) {
+      if (V[p.i]?.id) return V[p.i].id; const E = await json('envivo.json').catch(() => ({})), m = E[p.l || p.i.split('-')[0]]; if (!m) return null;
+      const u = `${m.s}/scoreboard?dates=${diaE.format(new Date(p.d)).replace(/-/g, '')}&limit=200`;
+      const evs = await (tableros[u] ??= fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/' + u, { signal: AbortSignal.timeout(9000) }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((x) => x.events || []).catch((e) => { delete tableros[u]; throw e; }));
+      return busca(p, evs, m.m)?.id || null;
+    }
     const punto = (v) => (v.e === 'juego' || v.e === 'sin' ? '<i class="punto"></i>' : '');
     const PIEZA = {
       chip: (p, v) => `${punto(v)}${esc(v.t)}`,
@@ -174,7 +194,7 @@ window.SP = (() => {
         if (v.e === 'no') return `<div class="vivo-c"><span class="vivo gris">${esc(v.t)}</span></div>`;
         if (v.e === 'sin') return `<div class="vivo-c"><span class="vivo">${PIEZA.chip(p, v)}</span><p class="peq suave">${v.hay ? 'Ahora mismo no se puede leer el marcador. Lo volvemos a intentar cada 30 segundos.' : 'De esta liga no tenemos marcador en directo. El resultado saldrá en el historial.'}</p></div>`;
         const E = [['pos', 'Posesión (%)'], ['s', 'Tiros'], ['st', 'Tiros a puerta'], ['c', 'Córners'], ['f', 'Faltas'], ['y', 'Amarillas']].filter(([k]) => v[k]);
-        return `<div class="vivo-c"><span class="vivo ${v.e === 'fin' ? 'gris' : ''}">${PIEZA.chip(p, v)}</span><b class="vivo-m" aria-label="Marcador">${v.g.join(' - ')}</b>${v.pen ? `<span class="peq suave">Penaltis: ${v.pen.join(' - ')}</span>` : ''}${sucesosH(v.ev)}${E.length ? `<div class="vivo-s">${E.map(([k, n]) => comp(n, ...v[k], 0)).join('')}</div>` : ''}<p class="peq suave">Los porcentajes y las cuotas de esta página son de antes del partido.</p></div>`;
+        return `<div class="vivo-c"><span class="vivo ${v.e === 'fin' ? 'gris' : ''}">${PIEZA.chip(p, v)}</span><b class="vivo-m" aria-label="Marcador">${v.g.join(' - ')}</b>${v.pen ? `<span class="peq suave">Penaltis: ${v.pen.join(' - ')}</span>` : ''}${sucesosH(v.ev)}${E.length ? `<div class="vivo-s">${E.map(([k, n]) => comp(n, ...v[k], 0)).join('')}</div>` : ''}${ahoraH(p, v)}<p class="peq suave">${MV.has(p.i) && v.e === 'juego' ? 'El resto de porcentajes y cuotas' : 'Los porcentajes y las cuotas'} de esta página son de antes del partido.</p></div>`;
       }
     };
     const pieza = (p, q) => { const v = estado(p); return v ? PIEZA[q](p, v) : ''; };
@@ -200,7 +220,7 @@ window.SP = (() => {
         reloj = setInterval(paso, 30000); document.addEventListener('visibilitychange', paso);
       }
     }
-    return { mira, estado, activo, jugando, enLista, fin, idFin, chip, marca, conMarcador };
+    return { mira, estado, activo, jugando, enLista, fin, idFin, idDe, chip, marca, conMarcador };
   })();
   const crudos = async (web) => { const { ligas } = await estatico(); return (web === 'TODAS' ? Object.values(ligas).flat() : ligas[web] || []).map((q) => q.crudo); };
   // Añade a los datos de una liga los partidos que acaban de terminar y el robot aún no ha recogido.
@@ -529,6 +549,27 @@ window.SP = (() => {
     const partidoDe = (e, c) => { const [d, r, casa] = c.split('|'), xs = (D?.partidos || []).filter((x) => (casa === '1' ? x.h === e && x.a === r : x.a === e && x.h === r)), n = (x) => Math.abs(new Date(x.d.slice(0, 10)) - new Date(d)), x = xs.sort((a, b) => n(a) - n(b))[0]; return x && (xs.length === 1 || n(x) <= 2 * 864e5) ? x : null; };
     return { dia, tot, eqs, partidoDe, sinDato: (e, c, k) => !!tot[e]?.[c]?.vacio && !DE_MARCADOR.includes(k), deja: (e, k) => media(deja[e]?.[k] || []), nDeja: (e) => deja[e]?.tiro?.length || 0, liga: (k) => media(liga[k] || []), hay: (k) => eqs.some((x) => x.js.some((j) => j.P[k])) };
   }
+  // Lo que ha hecho cada jugador esta temporada, para la página de la liga y la del equipo. Los partidos sin estadísticas no cuentan, salvo en goles y tarjetas.
+  function temporadaJ(T, k, solo) {
+    const xs = [], M = MJ[k], suma = (m) => m[7] + m[9] + m[10];
+    for (const [e, E] of Object.entries(T.eq)) {
+      if (solo && e !== solo) continue; const lleno = {}; for (const J of Object.values(E.j)) for (const m of J.m) lleno[claveJ(m)] = (lleno[claveJ(m)] || 0) + suma(m);
+      for (const [id, J] of Object.entries(E.j)) {
+        const ms = J.m.filter((m) => m[3] > 0 && (DE_MARCADOR.includes(k) || lleno[claveJ(m)] > 0)); if (!ms.length || (k === 'par' && !ms.some((m) => m[13]))) continue;
+        const v = ms.map((m) => Math.min(k === 'amar' ? 1 : 99, vj(m, k))), min = ms.reduce((s, m) => s + m[3], 0), tot = v.reduce((s, x) => s + x, 0), n = M.l[0];
+        xs.push({ id, n: J.n, e, pj: ms.length, tit: ms.filter((m) => m[4]).length, min, tot, p90: tot / min * 90, si: v.filter((x) => x >= n).length });
+      }
+    }
+    return xs;
+  }
+  function rankingJ(T, l, f, solo) {
+    const todos = temporadaJ(T, f.k, solo), mx = Math.max(0, ...todos.map((x) => x.min)), xs = todos.filter((x) => f.o === 'tot' || x.min >= mx * 0.3).sort((a, b) => b[f.o] - a[f.o] || b.p90 - a.p90), n = MJ[f.k].l[0];
+    return '<div class="tiras">' + fichas(Object.entries(MJ).map(([k, x]) => [k, x.n]), f.k, 'rk') + '</div><div class="filtros"><select class="campo" data-ro aria-label="Orden">' + opciones([['tot', 'Orden: total'], ['p90', 'Orden: por 90 minutos']], f.o) + '</select></div>'
+      + (xs.length ? '<section class="panel tabla-c"><table class="rkj"><thead><tr><th class="izq">Jugador</th><th>Total</th><th>Por 90</th><th>' + (f.k === 'amar' ? 'Con tarjeta' : n + ' o más') + '</th><th>Titular</th><th>Minutos</th></tr></thead><tbody>' + xs.slice(0, f.n).map((x) => '<tr><td class="izq"><b>' + esc(x.n) + '</b>' + (solo ? '' : '<small><a href="' + urlE(l, x.e) + '">' + equipoH(x.e, l) + '</a></small>') + '</td><td><b>' + x.tot + '</b></td><td>' + nf(x.p90, 2) + '</td><td>' + x.si + ' de ' + x.pj + '</td><td class="suave">' + x.tit + '</td><td class="suave">' + x.min.toLocaleString('es-ES') + '</td></tr>').join('') + '</tbody></table></section>' + (xs.length > f.n ? '<button type="button" class="ficha-f" data-rn>Ver más (quedan ' + (xs.length - f.n) + ')</button>' : '') : '<p class="vacio">La fuente no da esta estadística aquí.</p>')
+      + '<p class="peq suave">Solo esta temporada y esta competición.' + (f.o === 'p90' ? ' Por 90 minutos: solo quien ha jugado al menos el 30 % de los minutos del que más.' : '') + ' No cuentan los partidos de los que la fuente no da estadísticas.</p>';
+  }
+  const clicRk = (b, f) => { if (b?.dataset.rk) { f.k = b.dataset.rk; f.n = 20; } else if (b?.dataset.rn !== undefined) f.n += 20; else return false; return true; };
+  const cambioRk = (e, f) => { if (e.target.dataset.ro === undefined) return false; f.o = e.target.value; f.n = 20; return true; };
   // Frase y color de lo que deja hacer el rival. Con pocos partidos no se dice nada.
   function rivalJ(A, r, k) {
     const x = A.deja(r, k), m = A.liga(k); if (x === null || !m || A.nDeja(r) < 5) return null;
@@ -544,10 +585,10 @@ window.SP = (() => {
     const todas = Object.keys(A.tot[e] || {}).sort().reverse(), este = todas.find((c) => c.split('|')[1] === rival && Math.abs(new Date(c.slice(0, 10)) - new Date(A.dia)) <= 864e5 && c.split('|')[2] === (e === p.h ? '1' : '0'));
     const cs = todas.filter((c) => c.slice(0, 10) < A.dia && c !== este && (f.d === 'todo' || c.split('|')[2] === (f.d === 'casa' ? '1' : '0'))).slice(0, +f.n);
     if (!cs.length) return '<div class="panel vacio">No hay partidos con estos filtros.</div>';
-    const prob = new Map((A.eqs.find((x) => x.e === e)?.js || []).map((j) => [j.n, j.P[k]?.x[ln]])), conv = E.d.filter((d) => d.slice(0, 10) < A.dia).slice(-3)[0]?.slice(0, 10) || '';
+    const prob = new Map((A.eqs.find((x) => x.e === e)?.js || []).map((j) => [j.J, j.P[k]?.x[ln]])), conv = E.d.filter((d) => d.slice(0, 10) < A.dia).slice(-3)[0]?.slice(0, 10) || '';
     const js = Object.values(E.j).map((J) => {
       const por = new Map(J.m.map((m) => [claveJ(m), m])), xs = cs.map((c) => (A.sinDato(e, c, k) ? null : por.get(c))), ju = xs.filter(Boolean), min = ju.reduce((s, m) => s + m[3], 0), v = ju.reduce((s, m) => s + vj(m, k), 0);
-      return { J, por, xs, ju, min, media: v / ju.length, p90: min ? (v / min) * 90 : 0, si: ju.filter((m) => vj(m, k) >= n).length, x: prob.get(J.n), fuera: J.u.slice(0, 10) < conv };
+      return { J, por, xs, ju, min, media: v / ju.length, p90: min ? (v / min) * 90 : 0, si: ju.filter((m) => vj(m, k) >= n).length, x: prob.get(J), fuera: J.u.slice(0, 10) < conv };
     }).filter((x) => x.ju.length && (k !== 'par' || x.J.p === 'G')).sort((a, b) => a.fuera - b.fuera || b.media - a.media || b.min - a.min);
     const R = rivalJ(A, rival, k), cols = este ? [este, ...cs] : cs, cel = (c, h, x = '') => '<td class="' + (c === este ? 'este ' : '') + x + '">' + h + '</td>';
     const celda = (m) => {
@@ -566,7 +607,7 @@ window.SP = (() => {
   // Una tendencia por jugador y estadística: la línea más alta que cumple el mínimo de partidos.
   function tendenciasJ(p, T, A, minimo, nPartidos = 10) {
     return A.eqs.flatMap(({ e, js }) => js.flatMap((j) => {
-      const J = Object.values(T.eq[e].j).find((x) => x.n === j.n), rival = e === p.h ? p.a : p.h, todos = J.m.filter((m) => m[0] < A.dia);
+      const J = j.J, rival = e === p.h ? p.a : p.h, todos = J.m.filter((m) => m[0] < A.dia);
       return Object.keys(j.P).flatMap((k) => {
         const ms = todos.filter((m) => !A.sinDato(e, claveJ(m), k)).slice(-nPartidos).reverse(), min = ms.reduce((s, m) => s + m[3], 0); if (ms.length < 5) return [];
         const op = MJ[k].l.map((n, i) => ({ n, si: ms.filter((m) => vj(m, k) >= n).length, x: j.P[k].x[i] })).filter((o) => o.si / ms.length >= minimo).at(-1); if (!op) return [];
@@ -575,7 +616,7 @@ window.SP = (() => {
       });
     }));
   }
-  const tarjetaJ = (t, l, conP) => '<article class="ten"><header><div>' + escudo(t.e, l, 'esc-s') + '<div><b>' + esc(t.J.n) + '</b><small>' + esc(nomb(t.e)) + ' · ' + PUESTO[t.j.l] + ' · titular ' + t.j.tit + ' de ' + t.j.de + '</small></div></div><div class="pro"><b>' + pc(t.x) + '</b><small>modelo · ' + (t.x > 0.005 ? nf(1 / t.x) : '-') + '</small></div></header>'
+  const tarjetaJ = (t, l, conP) => '<article class="ten"><header><div>' + escudo(t.e, l, 'esc-s') + '<div><b>' + esc(t.J.n) + '</b><small>' + esc(nomb(t.e)) + ' · ' + PUESTO[t.j.l] + ' · titular ' + t.j.tit + ' de ' + t.j.de + (t.real === null && t.j.pt !== null ? ' · hoy ' + pc(t.j.pt) : '') + '</small></div></div><div class="pro"><b>' + pc(t.x) + '</b><small>modelo · ' + (t.x > 0.005 ? nf(1 / t.x) : '-') + '</small></div></header>'
     + (conP ? '<a class="ten-p" href="' + urlP(t.p.i) + '">' + par(t.p.h, t.p.a, l) + '<span class="suave">' + fDia.format(new Date(t.p.d)) + ' ' + (t.p.hc ? '' : fHora.format(new Date(t.p.d))) + '</span></a>' : '')
     + '<div class="ten-l"><h3>' + LINEA_J(t.k, t.n) + '</h3><div><span><b class="verde">' + t.si + '/' + t.ms.length + '</b>veces</span><span><b class="verde">' + pc(t.si / t.ms.length) + '</b>acierta</span><span><b>' + nf(t.p90, 1) + '</b>por 90</span><span><b>' + nf(t.media, 1) + '</b>media</span></div></div>'
     + '<div class="ten-t">' + t.ms.map((m) => '<div class="' + (vj(m, t.k) >= t.n ? 'si' : '') + '" title="' + esc(nomb(m[1])) + ', ' + diaJ(m[0]) + '"><small>' + (m[2] ? 'Casa' : 'Fuera') + '</small><b>' + vj(m, t.k) + '</b><small>' + minJ(m) + '</small>' + escudo(m[1], l, 'esc-s') + '</div>').join('') + '</div>'
@@ -612,6 +653,7 @@ window.SP = (() => {
   const ficha = seguro(async (el, id) => {
     const lid = id.split('-')[0], [D, p] = await Promise.all([datosLiga(lid), buscarCrudo(id)]), TJ = p && await jugadoresDe(p);
     if (!p) { el.innerHTML = '<div class="panel vacio">No se han encontrado los datos para este encuentro.</div>'; return; }
+    if (!p.g) { const M0 = SPM.partido(D, p); if (M0) MV.set(p.i, M0.m); }
     const fin = !!p.g, H = esc(nomb(p.h)), A = esc(nomb(p.a));
     const temp = D.partidos.filter((x) => x.d < p.d && x.i !== p.i), previos = [...D.previa, ...temp].filter((x) => x.d < p.d && x.i !== p.i);
     const pc0 = convertir(p), pr = pc0.justa ? CL.map((k) => pc0.justa[k]) : null, T = {};
@@ -672,34 +714,57 @@ window.SP = (() => {
   // Datos de jugadores de la liga de ese partido. Si acaba de terminar y el robot aún no lo ha recogido, lo que hizo cada uno se lee de ESPN.
   const leidosJ = {};
   const jugadoresDe = (p) => (leidosJ[p.i + (p.g ? '' : '-')] ??= (async () => {
-    const l = p.i.split('-')[0], T = await json(`jugadores/${l}.json`).catch(() => null), id = p.g && vivo.idFin(p), dia = p.d.slice(0, 10); if (!T || !id || T.v.includes(id)) return T;
+    const l = p.i.split('-')[0], T = await datosJ(l).catch(() => null), id = p.g && vivo.idFin(p), dia = p.d.slice(0, 10); if (!T || !id || T.v.includes(id)) return T;
     try {
       const s = (await json('envivo.json'))[l].s, r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${s}/summary?event=${id}`, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status);
       const X = await r.json(), casa = Object.fromEntries((X.rosters || []).map((x) => [x.team.id, x.homeAway === 'home'])), rs = SPM.leerJugadores(X); if (rs.length !== 2 || rs.some((x) => x.j.length < 11)) throw new Error('sin alineaciones');
       for (const { id: q, j } of rs) {
         const [e, rival] = casa[q] ? [p.h, p.a] : [p.a, p.h], E = (T.eq[e] ??= { d: [], j: {} }); E.d.push(p.d); E.d.sort();
-        for (const x of j) { const J = (E.j[x.id] ??= { n: x.n, p: x.p === 'SUB' ? '' : x.p, u: '', m: [] }); if (p.d > J.u) J.u = p.d; if (x.min) { J.m.push([dia, rival, casa[q] ? 1 : 0, x.min, x.tit, ...x.s]); J.m.sort((a, b) => (a[0] < b[0] ? -1 : 1)); } }
+        for (const x of j) { const J = (E.j[x.id] ??= { n: x.n, p: x.p === 'SUB' ? '' : x.p, u: '', m: [] }); if (p.d > J.u) J.u = p.d; if (x.min) { J.m.push(SPM.filaJ(dia, rival, casa[q] ? 1 : 0, x)); J.m.sort((a, b) => (a[0] < b[0] ? -1 : 1)); } }
       }
       T.v.push(id);
     } catch (e) { console.warn('Jugadores del partido:', p.i, e.message); delete leidosJ[p.i]; }
     return T;
   })());
+  // Alineación confirmada: sale una hora antes, más o menos. { id: puesto } o null si aún no está. Se vuelve a mirar cada 3 minutos.
+  const onces = {}, tocaOnce = (p) => !p.g && Date.now() > new Date(p.d) - 80 * 6e4 && Date.now() < +new Date(p.d) + 5 * 36e5;
+  // Lee el resumen del partido. Antes de empezar, cada 3 minutos hasta que sale la alineación. Ya empezado, como mucho una vez por minuto.
+  async function leeOnce(p) {
+    const c = (onces[p.i] ??= { t: 0, o: null, j: null, fin: false }), emp = Date.now() > +new Date(p.d); if (c.fin || (c.o && !emp) || Date.now() - c.t < (emp ? 55e3 : 18e4)) return c.va ? (await c.va, c) : c;
+    c.t = Date.now(); c.va = (async () => {
+      try {
+        const id = await vivo.idDe(p), s = id && (await json('envivo.json'))[p.l || p.i.split('-')[0]].s; if (!id) return;
+        const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${s}/summary?event=${id}`, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status);
+        const X = await r.json(), st = X.header?.competitions?.[0]?.status?.type || {}; c.o = SPM.leerOnce(X) || c.o;
+        if (st.state === 'in' || st.completed) {
+          const js = SPM.leerJugadores(X).flatMap((x) => x.j), hay = js.some((x) => x.s[2] + x.s[4] + x.s[5] > 0); // si la fuente no da tiros ni faltas de nadie, no se enseña nada
+          if (hay) { c.j = Object.fromEntries(js.filter((x) => x.min).map((x) => [x.id, { s: x.s, sale: !!x.tit && x.min < 90 }])); c.fin = !!st.completed; }
+        }
+      } catch (e) { console.warn('Alineación:', p.i, e.message); }
+    })(); await c.va; c.va = null; return c;
+  }
+  const alineacion = async (p) => (tocaOnce(p) ? (await leeOnce(p)).o : null);
+  // Lo que lleva cada jugador en un partido en juego: { j: { id: { s, sale } }, fin }, o null.
+  const llevanJ = async (p) => { if (!tocaOnce(p) || Date.now() < +new Date(p.d)) return null; const c = await leeOnce(p); return c.j ? { j: c.j, fin: c.fin } : null; };
+  const lleva = (x, k) => { const m = MJ[k], n = x.s[m.c - 5] + (m.c2 ? x.s[m.c2 - 5] : 0); return k === 'amar' ? Math.min(1, n) : n; };
   const jugadores = async (el, p) => {
     if (!el) return;
-    const l = p.i.split('-')[0], [T, D] = await Promise.all([jugadoresDe(p), datosLiga(l).catch(() => null)]), eqs = T ? calcJugadores(T, p, D && SPM.partido(D, p)) : [];
+    const l = p.i.split('-')[0], [T, D, once, V0] = await Promise.all([jugadoresDe(p), datosLiga(l).catch(() => null), alineacion(p), llevanJ(p)]), MP = D && SPM.partido(D, p), eqs = T ? calcJugadores(T, p, once ? { ...MP, once } : MP) : [];
     if (!eqs.some((x) => x.js.length)) { el.innerHTML = 'Todavía no hay datos de jugadores de esta competición.'; return; }
     const f = { k: eqs.some((x) => x.js.some((j) => j.P.tiro)) ? 'tiro' : 'gol', e: '' };
     // Partido terminado: verde lo que se cumplió, gris oscuro lo que no, y apagado quien no jugó.
+    let V = V0;
     const jugo = (j) => Object.values(j.P).some((q) => q.real !== null), hay = !!p.g && eqs.some((x) => x.js.some(jugo));
     const pinta = () => {
       const M = MJ[f.k];
       el.innerHTML = `<div class="sp mj"><div class="tiras">${fichas(Object.entries(MJ).filter(([k]) => eqs.some((x) => x.js.some((j) => j.P[k]))).map(([k, x]) => [k, x.n]), f.k, 'k')}</div><div class="tiras">${fichas([['', 'Los dos equipos'], [p.h, esc(nomb(p.h))], [p.a, esc(nomb(p.a))]], f.e, 'e')}</div>${eqs.filter((x) => !f.e || x.e === f.e).map(({ e, js }) => {
-        const xs = js.filter((j) => j.P[f.k]).sort((a, b) => (hay && (b.P[f.k].real !== null) - (a.P[f.k].real !== null)) || b.P[f.k].x[0] - a.P[f.k].x[0]);
-        return `<section class="panel"><h2><a class="ir" href="${urlE(l, e)}">${equipoH(e, l)}</a></h2>${xs.length ? `<div class="tabla-c"><table><thead><tr><th class="izq">Jugador</th>${M.l.map((n) => `<th>${f.k === 'amar' ? 'Amarilla' : f.k === 'gol' && n === 1 ? 'Marca' : f.k === 'asis' ? 'Asiste' : f.k === 'part' && n === 1 ? 'Marca o asiste' : n + ' o más'}</th>`).join('')}<th>Media</th><th>Últimos 5</th></tr></thead><tbody>${xs.map((j) => { const q = j.P[f.k]; return `<tr class="${hay && q.real === null ? 'mj-nj' : ''}"><td class="izq"><b>${esc(j.n)}</b><small>${hay && !jugo(j) ? 'No jugó' : hay && q.real === null ? 'Sin datos de este partido' : `${PUESTO[j.l]} · titular ${j.tit} de ${j.de}`}</small></td>${q.x.map((x, i) => { const ok = q.real === null ? null : q.real >= M.l[i]; return `<td class="mj-p ${ok === null ? '' : ok ? 'si' : 'no'}"><b>${ok === null ? '' : ok ? '✓ ' : '✕ '}${pc(x)}</b><small>${x > 0.005 ? nf(1 / x) : '-'}</small></td>`; }).join('')}<td>${nf(q.media, 1)}</td><td class="num suave">${q.ult.join(' · ')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="suave">Sin datos suficientes.</p>'}</section>`;
-      }).join('')}${p.g ? `<p class="peq suave">${hay ? 'En verde, lo que se cumplió. En gris oscuro, lo que no.' : 'Todavía no tenemos lo que hizo cada jugador en este partido. Saldrá en unas horas.'}</p>` : ''}<p class="peq suave">El porcentaje es la probabilidad si sale de titular, y debajo va la cuota justa. Sale de sus partidos de esta competición, su puesto, sus minutos y lo que se espera de su equipo contra ese rival. No son cuotas de las casas. Mira la alineación antes: no sabemos lesiones ni sanciones.</p></div>`;
+        const xs = js.filter((j) => j.P[f.k]).sort((a, b) => (once && b.pt - a.pt) || (hay && (b.P[f.k].real !== null) - (a.P[f.k].real !== null)) || b.P[f.k].x[0] - a.P[f.k].x[0]);
+        return `<section class="panel"><h2><a class="ir" href="${urlE(l, e)}">${equipoH(e, l)}</a></h2>${xs.length ? `<div class="tabla-c"><table><thead><tr><th class="izq">Jugador</th>${M.l.map((n) => `<th>${f.k === 'amar' ? 'Amarilla' : f.k === 'gol' && n === 1 ? 'Marca' : f.k === 'asis' ? 'Asiste' : f.k === 'part' && n === 1 ? 'Marca o asiste' : n + ' o más'}</th>`).join('')}<th>Media</th><th>Últimos 5</th></tr></thead><tbody>${xs.map((j) => { const q = j.P[f.k], vj = V?.j[j.id], ll = vj ? lleva(vj, f.k) : null; return `<tr class="${(hay && q.real === null) || (once && !j.pt && !vj) ? 'mj-nj' : ''}"><td class="izq"><b>${esc(j.n)}</b><small>${hay && !jugo(j) ? 'No jugó' : hay && q.real === null ? 'Sin datos de este partido' : once ? `${PUESTO[j.l]} · ${j.pt ? (V ? 'titular' : '✓ titular confirmado') : vj ? 'entró de suplente' : 'suplente'}${vj ? ` · <b class="mj-ll">${V.fin ? 'hizo' : vj.sale ? 'cambiado, hizo' : 'lleva'} ${ll}</b>` : ''}` : `${PUESTO[j.l]} · titular ${j.tit} de ${j.de}${p.g || j.pt === null ? '' : ` · hoy ${pc(j.pt)}`}`}</small></td>${q.x.map((x, i) => { const ok = q.real === null ? (ll !== null && ll >= M.l[i] ? true : null) : q.real >= M.l[i]; return `<td class="mj-p ${ok === null ? '' : ok ? 'si' : 'no'}"><b>${ok === null ? '' : ok ? '✓ ' : '✕ '}${pc(x)}</b><small>${x > 0.005 ? nf(1 / x) : '-'}</small></td>`; }).join('')}<td>${nf(q.media, 1)}</td><td class="num suave">${q.ult.join(' · ')}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="suave">Sin datos suficientes.</p>'}</section>`;
+      }).join('')}${p.g && eqs.some((x) => x.js.some((j) => Object.keys(j.P).length)) ? `<p class="peq suave">${hay ? 'En verde, lo que se cumplió. En gris oscuro, lo que no.' : Date.now() - new Date(p.d) > 2 * 864e5 ? 'La fuente no da lo que hizo cada jugador en este partido, así que no se puede saber qué se cumplió.' : 'Todavía no tenemos lo que hizo cada jugador en este partido. Saldrá en unas horas.'}</p>` : ''}<p class="peq suave">El porcentaje es la probabilidad si sale de titular, y debajo va la cuota justa. Sale de lo que ha hecho esta temporada y las dos anteriores en todas las ligas que tenemos (lo reciente pesa más), su puesto, sus minutos y lo que se espera de su equipo contra ese rival. No son cuotas de las casas. ${V ? 'En verde, lo que ya se ha cumplido. Lo que lleva cada uno se actualiza cada minuto; el porcentaje es el de antes de empezar. ' : ''}${once ? 'La alineación ya está confirmada: los suplentes salen apagados, porque su porcentaje no vale si no son titulares.' : p.g ? '' : '«Hoy» es la probabilidad de que salga de titular. La alineación se confirma aquí una hora antes, más o menos. No sabemos lesiones.'}</p></div>`;
     };
     el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) f.k = b.dataset.k; else if (b.dataset.e !== undefined) f.e = b.dataset.e; pinta(); };
-    pinta();
+    pinta(); clearInterval(el._rj);
+    if (tocaOnce(p)) el._rj = setInterval(async () => { if (!el.isConnected || V?.fin) { clearInterval(el._rj); return; } if (document.hidden) return; const n = await llevanJ(p); if (n) { V = n; pinta(); } }, 6e4);
   };
 
   // ---------- rachas ----------
@@ -715,7 +780,7 @@ window.SP = (() => {
     const con = (await json('jugadores/ligas.json').catch(() => null)) || Object.keys(T), util = ps.filter((p) => con.includes(lig(p))), dias = [...new Set(util.map((p) => k(p.d)))].slice(0, 10);
     if (!dias.length) { el.innerHTML = '<div class="panel vacio">No hay próximos partidos con datos de jugadores.</div>'; return; }
     const f = { dia: dias[0], l: '', k: '', m: '0.8', c: '1', o: 'si', v: 18 }, n = { [k(new Date())]: 'Hoy', [k(new Date(Date.now() + 864e5))]: 'Mañana' }, hecho = new Map(); let turno = 0;
-    const deP = async (p) => { const l = lig(p), [J, D] = await Promise.all([json('jugadores/' + l + '.json').catch(() => null), datosLiga(l).catch(() => null)]); if (!J) return []; const c = p.i + f.m; if (!hecho.has(c)) hecho.set(c, tendenciasJ(p, J, analisisJ(J, D, p), +f.m)); return hecho.get(c); };
+    const deP = async (p) => { const l = lig(p), [J, D] = await Promise.all([datosJ(l).catch(() => null), datosLiga(l).catch(() => null)]); if (!J) return []; const c = p.i + f.m; if (!hecho.has(c)) hecho.set(c, tendenciasJ(p, J, analisisJ(J, D, p), +f.m)); return hecho.get(c); };
     const pinta = async () => {
       const yo = ++turno, hoy = util.filter((p) => k(p.d) === f.dia), ligas = [...new Set(hoy.map(lig))]; if (f.l && !ligas.includes(f.l)) f.l = '';
       const ts = (await Promise.all(hoy.filter((p) => !f.l || lig(p) === f.l).map(deP))).flat(); if (yo !== turno) return;
@@ -741,6 +806,42 @@ window.SP = (() => {
   const conEq = (t, p) => esc(t.replace('{H}', nomb(p.h)).replace('{A}', nomb(p.a)));
   const cuando = (p) => `${fDia.format(new Date(p.d))} ${p.hc ? '(hora por confirmar)' : fHora.format(new Date(p.d))}`;
   const barraP = (pr) => `<div class="prob mini">${pr.map((x, i) => `<span class="${'abc'[i]}" style="flex:${x}">${pc(x)}</span>`).join('')}</div>`;
+  // Fiabilidad de los jugadores (toda la temporada) y de lo que se guardó antes de cada partido
+  function guardados(P) {
+    const J = P.fiaJ ? Object.entries(P.fiaJ) : [], filas = (T, nom) => Object.entries(T || {}).filter(([, q]) => q.n >= 30).map(([k, q]) => '<tr><td class="izq"><b>' + nom(k) + '</b></td><td>' + q.n.toLocaleString('es-ES') + '</td><td>' + pc(q.x / q.n) + '</td><td class="top">' + pc(q.ok / q.n) + '</td></tr>').join(''), g = filas(P.reg?.jug, (k) => sinEmoji(MJ[k].n)) + filas(P.reg?.eq, (k) => k);
+    return (J.length ? '<section class="panel tabla-c"><h2>Jugadores que salieron de titulares</h2><table class="fia"><thead><tr><th class="izq">Mercado</th><th>Dice</th><th>Pasa</th>' + ['20-40 %', '40-60 %', '60-80 %', '80 % o más'].map((x) => '<th>' + x + '</th>').join('') + '</tr></thead><tbody>' + J.map(([k, q]) => '<tr><td class="izq"><b>' + sinEmoji(MJ[k].n) + '</b></td><td>' + pc(q.x / q.n) + '</td><td class="top">' + pc(q.ok / q.n) + '</td>' + q.b.map((b) => '<td>' + (b[0] >= 50 ? pc(b[2] / b[0]) : '<span class="suave">-</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table><p class="peq suave">Las opciones de jugador con un 20 % o más, en uno de cada tres partidos de la temporada. El modelo de jugadores se ajustó con partidos de esta misma temporada, así que aquí parte con ventaja. La prueba limpia es la lista guardada antes de cada partido.</p></section>' : '')
+      + '<section class="panel tabla-c"><h2>Guardado antes de empezar</h2>' + (g ? '<table class="fia"><thead><tr><th class="izq">Mercado</th><th>Opciones</th><th>Dice</th><th>Pasa</th></tr></thead><tbody>' + g + '</tbody></table>' : '<p class="suave">Desde ahora cada pronóstico se guarda antes del partido y no se toca más. En cuanto haya 30 terminados de un mercado, saldrán aquí.</p>') + '</section>';
+  }
+  // ---------- elegidos: los jugadores que mejor ve el modelo en cada partido ----------
+  const BANDAS_E = [['1.25', '1,25 a 1,50', 0.67, 0.8], ['1.5', '1,50 a 2', 0.5, 0.67], ['2', '2 a 3', 0.33, 0.5], ['3', '3 a 5', 0.2, 0.33]];
+  function elegidosT(E, R, alCambiar) {
+    const k = (d) => new Date(d).toLocaleDateString('sv-SE'), ps = Object.entries(E.p).map(([i, p]) => ({ i, ...p })).sort((a, b) => (a.d < b.d ? -1 : 1)), hoy = k(new Date()), n = { [hoy]: 'Hoy', [k(new Date(Date.now() + 864e5))]: 'Mañana', [k(new Date(Date.now() - 864e5))]: 'Ayer' };
+    const dias = [...new Set(ps.map((p) => k(p.d)))], f = { d: dias.find((d) => d >= hoy) || dias.at(-1), b: '1.25', k: '', n: 12 }, onceDe = new Map(), vivoDe = new Map(), cuota = {};
+    const juicio = (x, q) => { const v = q ? x * q - 1 : null; return v === null ? '<span class="suave">Hay ventaja si paga más de <b>' + nf(1 / x) + '</b></span>' : v > 0.02 ? '<b class="verde">Ventaja de ' + pc(v, 1) + '</b>' : v >= -0.02 ? '<span>Cuota justa, sin ventaja</span>' : '<b class="rojo">Paga poco: pierdes ' + pc(-v, 1) + ' de media</b>'; };
+    const elige = () => {
+      const [, , a, b] = BANDAS_E.find((x) => x[0] === f.b), del = ps.filter((p) => k(p.d) === f.d);
+      const xs = del.flatMap((p) => p.o.map((o, j) => ({ p, o, r: p.r?.[j], once: onceDe.get(p.i) })).filter(({ o }) => o[5] >= a && o[5] < b && (!f.k || o[3] === f.k)).slice(0, 2)).sort((u, v) => v.o[5] * v.o[6] - u.o[5] * u.o[6]); return { del, xs };
+    };
+    // Cómo va un elegido con el partido en juego
+    const pie = (p, o) => { const c = p.i + '|' + o[0] + '|' + o[3] + '|' + o[4]; return '<footer><label class="ele-c">Cuota de tu casa <input class="campo" inputmode="decimal" maxlength="5" placeholder="' + nf(1 / o[5]) + '" data-q="' + esc(c) + '" data-x="' + o[5] + '" value="' + esc(cuota[c] || '') + '"></label><span data-j>' + juicio(o[5], leeC(cuota[c])) + '</span></footer>'; };
+    const enJuego = (o, V) => { const x = V.j[o[0]]; if (!x) return ['nj', V.fin ? 'No jugó' : 'No está jugando']; const n = lleva(x, o[3]); return n >= o[4] ? ['si', '✓ Cumplido, ' + (V.fin ? 'hizo ' : 'lleva ') + n] : V.fin || x.sale ? ['no', '✕ ' + (V.fin ? 'No cumplido' : 'Cambiado sin cumplir') + ', hizo ' + n] : ['', '<i class="punto"></i>En juego, lleva ' + n + ' de ' + o[4]]; };
+    const html = () => {
+      const { del, xs } = elige(); for (const x of xs) { const V = vivoDe.get(x.p.i); if (!x.r && V?.fin) { const j = V.j[x.o[0]]; x.r = [j ? lleva(j, x.o[3]) : null]; } } // recién acabados: cuentan ya, sin esperar al robot
+      const vale = xs.filter((x) => x.r && x.r[0] !== null), ok = vale.filter((x) => x.r[0] >= x.o[4]).length;
+      return '<div class="aviso">Jugadores con 8 de cada 10 opciones o más de salir de titular. La lista se guarda antes de cada partido y ya no se cambia. No son apuestas seguras: compara siempre con la cuota de tu casa.</div><div class="tiras">' + fichas(dias.map((d) => [d, n[d] || fDia.format(new Date(d + 'T12:00'))]), f.d, 'de') + '</div><div class="filtros"><select class="campo" data-ce="b" aria-label="Cuota justa">' + opciones(BANDAS_E.map((x) => [x[0], 'Cuota justa de ' + x[1]]), f.b) + '</select><select class="campo" data-ce="k" aria-label="Mercado">' + opciones([['', 'Todos los mercados'], ...Object.keys(MJ).filter((x) => x !== 'par').map((x) => [x, sinEmoji(MJ[x].n)])], f.k) + '</select></div>'
+        + (vale.length ? '<p class="suave peq"><b class="verde">' + ok + ' de ' + vale.length + '</b> cumplidos. El modelo esperaba ' + nf(vale.reduce((s, x) => s + x.o[5], 0), 1) + '.' + (del.some((p) => p.re) ? ' Los de este día se han calculado después, solo con lo que se sabía antes de cada partido.' : '') + '</p>' : '')
+        + (xs.length ? '<div class="tens">' + xs.slice(0, f.n).map(({ p, o, r, once }) => {
+          const e = o[2] ? p.a : p.h, est = r ? (r[0] === null ? ['nj', 'No jugó o no hay dato'] : r[0] >= o[4] ? ['si', '✓ Cumplido, hizo ' + r[0]] : ['no', '✕ No cumplido, hizo ' + r[0]]) : vivoDe.has(p.i) ? enJuego(o, vivoDe.get(p.i)) : once ? (o[0] in once ? ['ok', '✓ Titular confirmado'] : ['nj', 'Hoy es suplente: descartado']) : new Date(p.d) < new Date() ? ['', 'Empezado, falta el resultado'] : ['', 'Titular: ' + pc(o[6])];
+          return '<article class="ten ele ' + est[0] + '"><header><div>' + escudo(e, p.l, 'esc-s') + '<div><b>' + esc(o[1]) + '</b><small>' + esc(nomb(e)) + ' · ' + PUESTO[o[7]] + '</small></div></div><div class="pro"><b>' + pc(o[5]) + '</b><small>cuota justa ' + nf(1 / o[5]) + '</small></div></header><div class="ten-l"><h3>' + LINEA_J(o[3], o[4]) + '</h3><span class="ele-e">' + est[1] + '</span></div><a class="ten-p" href="' + urlP(p.i) + '">' + par(p.h, p.a, p.l) + '<span class="suave">' + fDia.format(new Date(p.d)) + ' ' + (p.hc ? '' : fHora.format(new Date(p.d))) + '</span></a>'
+            + (r || est[0] || vivoDe.has(p.i) ? (est[0] === 'ok' ? pie(p, o) : '') : pie(p, o)) + '</article>';
+          
+        }).join('') + '</div>' + (xs.length > f.n ? '<button type="button" class="ficha-f" data-mase>Ver más (quedan ' + (xs.length - f.n) + ')</button>' : '') : '<div class="panel vacio">No hay elegidos con estos filtros. Prueba otra cuota, otro mercado u otro día.</div>')
+        + '<p class="peq suave">El porcentaje vale si el jugador sale de titular. Si entra desde el banquillo se cumple mucho menos, así que espera a la alineación: aquí se marca sola una hora antes, más o menos, y con el partido en juego se ve lo que lleva cada uno. No sabemos lesiones de última hora.</p>';
+    };
+    const leeC = (v) => { const q = parseFloat(String(v || '').replace(',', '.')); return q > 1 && q < 100 ? q : null; };
+    async function onces() { let hay = 0; for (const p of new Set(elige().xs.slice(0, f.n).map((x) => x.p))) { if (p.r || !tocaOnce(p)) continue; const o = await alineacion(p), V = await llevanJ(p); if (o && !onceDe.has(p.i)) { onceDe.set(p.i, o); hay = 1; } if (V) { const s = JSON.stringify(V); if (vivoDe.get(p.i)?.s !== s) { vivoDe.set(p.i, { ...V, s }); hay = 1; } } } if (hay) alCambiar(); }
+    return { html, onces, clic: (b) => { if (b.dataset.de) f.d = b.dataset.de; else if (b.dataset.mase !== undefined) f.n += 12; else return false; if (b.dataset.de) { f.n = 12; onces(); } return true; }, cambio: (e) => { const c = e.target.dataset.ce; if (!c) return false; f[c] = e.target.value; f.n = 12; return true; }, escribe: (e) => { const i = e.target; if (!i.dataset.q) return; cuota[i.dataset.q] = i.value; i.closest('footer').querySelector('[data-j]').innerHTML = juicio(+i.dataset.x, leeC(i.value)); } };
+  }
   const pronosticos = seguro(async (el) => {
     const P = await json('pronosticos.json'), k = (d) => new Date(d).toLocaleDateString('sv-SE'), ps = P.ps.filter((p) => new Date(p.d) > new Date());
     const dias = [...new Set(ps.map((p) => k(p.d)))], ligas = [...new Set(ps.map((p) => p.l))].sort((a, b) => infoLiga(a).nombre.localeCompare(infoLiga(b).nombre, 'es'));
@@ -751,12 +852,17 @@ window.SP = (() => {
       xs.sort((a, b) => (f.o === 'x' ? b.x[2] - a.x[2] : a.p.d < b.p.d ? -1 : a.p.d > b.p.d ? 1 : b.x[2] - a.x[2]));
       return `${xs.length ? `<section class="grupo">${xs.slice(0, f.n).map(({ p, x }) => `<a class="fila" href="${urlP(p.i)}"><div><span class="fam">${SPM.FAM[x[0]]}</span><b class="op-g">${conEq(x[1], p)}</b><div>${par(p.h, p.a, p.l)}</div><div class="peq suave">${esc(infoLiga(p.l).nombre)} · ${cuando(p)}${p.e ? ' · aún sin cuotas' : ''}</div></div><div class="pct verde">${pc(x[2])}<small>cuota justa ${nf(1 / x[2])}</small></div></a>`).join('')}</section>` : '<div class="panel vacio">No hay opciones con estos filtros. Prueba otro día, otro mercado o una cuota más baja.</div>'}${xs.length > f.n ? `<button type="button" class="ficha-f" data-mas>Ver más (quedan ${xs.length - f.n})</button>` : ''}`;
     };
+    const E = await json('elegidos.json').catch(() => null), EL = E && Object.keys(E.p).length ? elegidosT(E, P.reg, () => { if (el.querySelector('[data-t="Elegidos"]')?.getAttribute('aria-selected') === 'true' && !document.activeElement?.dataset.q) pinta(); }) : null;
     const { caja, pinta } = pestanas(el, {
       'Mejores opciones': () => `<div class="aviso">Son las opciones con más probabilidad, no apuestas seguras. Solo hay ventaja si tu casa paga más que la cuota justa.</div><div class="tiras">${fichas([...dias.slice(0, 14).map((d) => [d, n[d] || fDia.format(new Date(d + 'T12:00'))]), ['', 'Todos los días']], f.d, 'd')}</div><div class="filtros"><select class="campo" data-c="m" aria-label="Mercado">${opciones([['', 'Todos los mercados'], ...SPM.FAM.map((x, i) => [i, x])], f.m)}</select><select class="campo" data-c="l" aria-label="Liga">${opciones([['', 'Todas las ligas'], ...ligas.map((l) => [l, infoLiga(l).nombre])], f.l)}</select><select class="campo" data-c="c" aria-label="Cuota justa mínima">${opciones([['1.15', 'Cuota justa desde 1,15'], ['1.25', 'Cuota justa desde 1,25'], ['1.4', 'Cuota justa desde 1,40'], ['1.67', 'Cuota justa desde 1,67']], f.c)}</select><select class="campo" data-c="o" aria-label="Orden">${opciones([['x', 'Más probables primero'], ['d', 'Por hora']], f.o)}</select><button type="button" class="ficha-f" data-u aria-pressed="${f.u}">Una por partido</button></div>${lista()}`,
-      Fiabilidad: () => { const F = Object.entries(P.fia).sort((a, b) => SPM.FAM.indexOf(a[0]) - SPM.FAM.indexOf(b[0])); return `<p class="suave">Hemos vuelto a calcular los ${P.partidos.toLocaleString('es-ES')} partidos terminados de esta temporada usando solo lo que se sabía antes de cada uno. El modelo se entrenó con temporadas anteriores, así que estos partidos son nuevos para él. Tiene en cuenta los goles, tiros, córners, faltas y tarjetas de cada equipo, sus rivales y lo que las casas esperaban de él en partidos ya jugados, pero nunca las cuotas del partido que predice. Si es bueno, lo que dice y lo que pasa se parecen.</p>${P.duelo?.n ? `<section class="panel tabla-c"><h2>Nuestro modelo de goles contra las cuotas</h2><table class="fia"><thead><tr><th class="izq">En ${P.duelo.n.toLocaleString('es-ES')} partidos</th><th>Acierta 1X2</th><th>Error 1X2</th><th>Acierta +/−2,5</th><th>Error +/−2,5</th></tr></thead><tbody>${[['Nuestro modelo', P.duelo.m], ['Cuotas de las casas', P.duelo.c]].map(([n, v]) => `<tr><td class="izq"><b>${n}</b></td><td>${pc(v[0], 1)}</td><td>${nf(v[1], 3)}</td><td>${pc(v[2], 1)}</td><td>${nf(v[3], 3)}</td></tr>`).join('')}</tbody></table><p class="peq suave">Cuanto menor es el error, mejor. En el resultado mandan las cuotas, que se equivocan menos. En los goles se juntan las dos cosas, porque así se acierta más.</p></section>` : ''}<section class="panel tabla-c"><table class="fia"><thead><tr><th class="izq">Mercado</th><th>Dice</th><th>Pasa</th>${['50-60 %', '60-70 %', '70-80 %', '80-90 %', '90 % o más'].map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${F.map(([m, q]) => `<tr><td class="izq"><b>${m}</b></td><td>${pc(q.x / q.n)}</td><td class="top">${pc(q.ok / q.n)}</td>${q.b.map((b) => `<td>${b[0] >= 50 ? pc(b[2] / b[0]) : '<span class="suave">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></section><p class="peq suave">Las columnas de la derecha dicen cuántas veces se cumplió lo que el modelo daba entre esos porcentajes. Con menos de 50 casos no se muestra. Los mercados por jugador no están en esta tabla. Acertar un porcentaje no significa ganar dinero: depende de la cuota que consigas.</p>`; }
+      ...(EL && { Elegidos: () => { setTimeout(EL.onces, 0); return EL.html(); } }),
+      Fiabilidad: () => { const F = Object.entries(P.fia).sort((a, b) => SPM.FAM.indexOf(a[0]) - SPM.FAM.indexOf(b[0])); return `<p class="suave">Hemos vuelto a calcular los ${P.partidos.toLocaleString('es-ES')} partidos terminados de esta temporada usando solo lo que se sabía antes de cada uno. La parte de equipos se entrenó con temporadas anteriores, así que estos partidos son nuevos para ella. La parte de jugadores se ajustó también con partidos de esta temporada: para ella, la prueba buena es la de «Guardado antes de empezar», que está más abajo. Tiene en cuenta los goles, tiros, córners, faltas y tarjetas de cada equipo, sus rivales y lo que las casas esperaban de él en partidos ya jugados, pero nunca las cuotas del partido que predice. Si es bueno, lo que dice y lo que pasa se parecen.</p>${P.duelo?.n ? `<section class="panel tabla-c"><h2>Nuestro modelo de goles contra las cuotas</h2><table class="fia"><thead><tr><th class="izq">En ${P.duelo.n.toLocaleString('es-ES')} partidos</th><th>Acierta 1X2</th><th>Error 1X2</th><th>Acierta +/−2,5</th><th>Error +/−2,5</th></tr></thead><tbody>${[['Nuestro modelo', P.duelo.m], ['Cuotas de las casas', P.duelo.c]].map(([n, v]) => `<tr><td class="izq"><b>${n}</b></td><td>${pc(v[0], 1)}</td><td>${nf(v[1], 3)}</td><td>${pc(v[2], 1)}</td><td>${nf(v[3], 3)}</td></tr>`).join('')}</tbody></table><p class="peq suave">Cuanto menor es el error, mejor. En el resultado mandan las cuotas, que se equivocan menos. En los goles se juntan las dos cosas, porque así se acierta más.</p></section>` : ''}<section class="panel tabla-c"><table class="fia"><thead><tr><th class="izq">Mercado</th><th>Dice</th><th>Pasa</th>${['50-60 %', '60-70 %', '70-80 %', '80-90 %', '90 % o más'].map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${F.map(([m, q]) => `<tr><td class="izq"><b>${m}</b></td><td>${pc(q.x / q.n)}</td><td class="top">${pc(q.ok / q.n)}</td>${q.b.map((b) => `<td>${b[0] >= 50 ? pc(b[2] / b[0]) : '<span class="suave">-</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></section><p class="peq suave">Las columnas de la derecha dicen cuántas veces se cumplió lo que el modelo daba entre esos porcentajes. Con menos de 50 casos no se muestra. Acertar un porcentaje no significa ganar dinero: depende de la cuota que consigas.</p>${guardados(P)}`; }
     });
-    caja.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.d !== undefined) f.d = b.dataset.d; else if (b.dataset.u !== undefined) f.u = !f.u; else if (b.dataset.mas !== undefined) { f.n += 40; pinta(); return; } else return; f.n = 40; pinta(); });
-    caja.addEventListener('change', (e) => { const c = e.target.dataset.c; if (c) { f[c] = e.target.value; f.n = 40; pinta(); } });
+    caja.addEventListener('input', (e) => EL?.escribe(e));
+    if (EL) setInterval(() => { if (!document.hidden && el.querySelector('[data-t="Elegidos"]')?.getAttribute('aria-selected') === 'true') EL.onces(); }, 6e4);
+    if (param('ver') === 'elegidos') el.querySelector('[data-t="Elegidos"]')?.click();
+    caja.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (EL?.clic(b)) { pinta(); return; } if (b.dataset.d !== undefined) f.d = b.dataset.d; else if (b.dataset.u !== undefined) f.u = !f.u; else if (b.dataset.mas !== undefined) { f.n += 40; pinta(); return; } else return; f.n = 40; pinta(); });
+    caja.addEventListener('change', (e) => { if (EL?.cambio(e)) { pinta(); return; } const c = e.target.dataset.c; if (c) { f[c] = e.target.value; f.n = 40; pinta(); } });
   });
   // Portada: los próximos partidos de las ligas más seguidas.
   const portada = async (el) => {
@@ -768,7 +874,7 @@ window.SP = (() => {
       const cerca = ps.filter((p) => new Date(p.d) < Date.now() + 5 * 864e5), xs = [...(cerca.length >= 4 ? cerca : ps)].sort((a, b) => (ORD.indexOf(a.l) + 99) % 99 - (ORD.indexOf(b.l) + 99) % 99 || (a.d < b.d ? -1 : 1)).slice(0, 6);
       if (!xs.length) { el.remove(); return; }
       el.innerHTML = `<div class="kpis"><div class="kpi"><b>${ps.length}</b><span>próximos partidos</span></div><div class="kpi"><b>${P.partidos.toLocaleString('es-ES')}</b><span>partidos analizados esta temporada</span></div><div class="kpi"><b>${SPM.FAM.length}</b><span>grupos de mercados</span></div><div class="kpi"><b>${pc(P.fia.Goles.ok / P.fia.Goles.n)}</b><span>de aciertos en goles (el modelo decía ${pc(P.fia.Goles.x / P.fia.Goles.n)})</span></div></div>
-        <div class="tit-p"><h2>🎯 Próximos partidos</h2><a class="enl verde peq" href="pronosticos.html">Ver los pronósticos →</a></div><section class="grupo">${xs.map((p) => { const o = p.o.filter((x) => x[2] <= 0.8).sort((x, y) => y[2] - x[2])[0]; return `<a class="fila fila-p" href="${urlP(p.i)}"><div><div class="peq suave lig">${logoLiga(aWeb(p.l), 'lg-s')} ${esc(infoLiga(p.l).nombre)} · ${cuando(p)}</div><div>${par(p.h, p.a, p.l)}</div>${o ? `<div class="peq"><span class="suave">Destacado:</span> ${conEq(o[1], p)} <b class="verde">${pc(o[2])}</b></div>` : ''}</div><div class="der">${barraP(p.pr)}</div></a>`; }).join('')}</section>`;
+        <div class="tit-p"><h2>🎯 Próximos partidos</h2><span class="enls"><a class="enl verde peq" href="pronosticos.html?ver=elegidos">👤 Jugadores elegidos →</a> <a class="enl verde peq" href="pronosticos.html">Ver los pronósticos →</a></span></div><section class="grupo">${xs.map((p) => { const o = p.o.filter((x) => x[2] <= 0.8).sort((x, y) => y[2] - x[2])[0]; return `<a class="fila fila-p" href="${urlP(p.i)}"><div><div class="peq suave lig">${logoLiga(aWeb(p.l), 'lg-s')} ${esc(infoLiga(p.l).nombre)} · ${cuando(p)}</div><div>${par(p.h, p.a, p.l)}</div>${o ? `<div class="peq"><span class="suave">Destacado:</span> ${conEq(o[1], p)} <b class="verde">${pc(o[2])}</b></div>` : ''}</div><div class="der">${barraP(p.pr)}</div></a>`; }).join('')}</section>`;
     } catch (e) { console.error(e); el.remove(); }
   };
   // Pie común de todas las páginas.
@@ -793,6 +899,8 @@ window.SP = (() => {
       const xs = [...new Set(ps.flatMap((p) => [p.h, p.a]))].map((t) => { const v = deEquipo(ps, t).map((p) => valor(p, t, f.k, f.q)).filter((x) => x !== null); return { t, m: media(v), n: v.length }; }).filter((x) => x.n).sort((a, b) => b.m - a.m);
       return `<div class="tiras">${fichas(Object.keys(STATS).filter((k) => ps.some((p) => dato(p, k))).map((k) => [k, STATS[k].n]), f.k, 'k')}</div><div class="tiras">${fichas([['favor', 'A favor'], ['contra', 'En contra'], ['total', 'Total del partido']], f.q, 'q')}</div><section class="panel"><table><thead><tr><th>Equipo</th><th>Media</th><th>PJ</th></tr></thead><tbody>${xs.map((x) => `<tr><td><a href="${urlE(l, x.t)}">${equipoH(x.t, l)}</a></td><td><b>${nf(x.m)}</b></td><td class="suave">${x.n}</td></tr>`).join('')}</tbody></table></section>`;
     };
+    const TJ = ((await json('jugadores/ligas.json').catch(() => null)) || []).includes(l) ? await datosJ(l).catch(() => null) : null, fr = { k: 'gol', o: 'tot', n: 20 };
+    if (TJ) T.Jugadores = () => rankingJ(TJ, l, fr);
     // Resultados separados por jornada, de la última a la primera.
     const porJ = {}; for (const p of ps) { const j = J.get(p.i); (porJ[j.k] ??= { t: j.t, k: j.k, ps: [] }).ps.push(p); }
     const js = Object.values(porJ).map((j) => ({ ...j, c: centro(j.ps.map((p) => +new Date(p.d))) })).sort((a, b) => b.c - a.c);
@@ -801,11 +909,11 @@ window.SP = (() => {
     if (ar.length > 30) T.Árbitros = () => {
       const g = {}; for (const p of ar) (g[p.ar] ??= []).push(p);
       const xs = Object.entries(g).map(([a, v]) => ({ a, n: v.length, t: media(v.map((p) => suma(p, 'y'))), f: media(v.filter((p) => p.f).map((p) => suma(p, 'f'))) })).filter((x) => x.n >= 5).sort((a, b) => b.t - a.t);
-      return `<section class="panel"><table><thead><tr><th>Árbitro</th><th>Tarjetas</th><th>Faltas</th><th>Partidos</th></tr></thead><tbody>${xs.map((x) => `<tr><td>${esc(x.a)}</td><td><b>${nf(x.t, 1)}</b></td><td>${x.f === null ? '-' : nf(x.f, 1)}</td><td class="suave">${x.n}</td></tr>`).join('')}</tbody></table><p class="peq suave" style="margin-top:10px">Media por partido, esta temporada y la anterior. Mínimo 5 partidos.</p></section>`;
+      return `<section class="panel tabla-c"><table><thead><tr><th>Árbitro</th><th>Tarjetas</th><th>Faltas</th><th>Partidos</th></tr></thead><tbody>${xs.map((x) => `<tr><td>${esc(x.a)}</td><td><b>${nf(x.t, 1)}</b></td><td>${x.f === null ? '-' : nf(x.f, 1)}</td><td class="suave">${x.n}</td></tr>`).join('')}</tbody></table><p class="peq suave" style="margin-top:10px">Media por partido, esta temporada y la anterior. Mínimo 5 partidos.</p></section>`;
     };
     const { caja, pinta } = pestanas(el, T);
-    caja.onclick = (e) => { const b = e.target.closest('button'); if (b?.dataset.k) { f.k = b.dataset.k; pinta(); } else if (b?.dataset.q) { f.q = b.dataset.q; pinta(); } };
-    caja.onchange = (e) => { if (e.target.dataset.j !== undefined) { f.j = e.target.value; pinta(); } };
+    caja.onclick = (e) => { const b = e.target.closest('button'); if (clicRk(b, fr)) pinta(); else if (b?.dataset.k) { f.k = b.dataset.k; pinta(); } else if (b?.dataset.q) { f.q = b.dataset.q; pinta(); } };
+    caja.onchange = (e) => { if (cambioRk(e, fr)) pinta(); else if (e.target.dataset.j !== undefined) { f.j = e.target.value; pinta(); } };
   });
 
   // ---------- equipo ----------
@@ -815,7 +923,7 @@ window.SP = (() => {
     if (!todos.length) { el.innerHTML = '<div class="panel vacio">No hay estadísticas de este equipo.</div>'; return; }
     const s = { k: 'g', q: 'total', d: 'todo', n: 10, l: 2.5 }, ks = Object.keys(STATS).filter((k) => todos.some((p) => dato(p, k)));
     const c = clasificacion(D.partidos), pos = c.findIndex((t) => t.e === e), t = c[pos];
-    el.innerHTML = `${t ? `<div class="kpis">${BASICAS.includes(l) ? '' : `<div class="kpi"><b>${pos + 1}.º</b><span>${t.pt} puntos</span></div>`}<div class="kpi"><b>${t.g}-${t.x}-${t.p}</b><span>ganados, empates, perdidos</span></div><div class="kpi"><b>${t.gf}-${t.gc}</b><span>goles a favor y en contra</span></div><div class="kpi">${forma(D.partidos, e)}<br><span>últimos 5</span></div></div>` : ''}<div id="sp-eq"></div><h2>Últimos partidos</h2><section class="grupo">${todos.slice(-12).reverse().map(filaJ).join('')}</section>`;
+    el.innerHTML = `${t ? `<div class="kpis">${BASICAS.includes(l) ? '' : `<div class="kpi"><b>${pos + 1}.º</b><span>${t.pt} puntos</span></div>`}<div class="kpi"><b>${t.g}-${t.x}-${t.p}</b><span>ganados, empates, perdidos</span></div><div class="kpi"><b>${t.gf}-${t.gc}</b><span>goles a favor y en contra</span></div><div class="kpi">${forma(D.partidos, e)}<br><span>últimos 5</span></div></div>` : ''}<div id="sp-sig"></div><div id="sp-eq"></div><div id="sp-ju"></div><h2>Últimos partidos</h2><section class="grupo">${todos.slice(-12).reverse().map(filaJ).join('')}</section>`;
     const caja = el.querySelector('#sp-eq'), defecto = () => { s.l = s.q === 'total' ? STATS[s.k].l : LINEA_EQ[s.k]; };
     const pinta = () => {
       const xs = deEquipo(todos, e, s.d).filter((p) => dato(p, s.k)).slice(-s.n), vs = xs.map((p) => valor(p, e, s.k, s.q)), mx = Math.max(...vs, s.l, 1), d = STATS[s.k].d || 0;
@@ -826,6 +934,10 @@ window.SP = (() => {
     caja.onclick = (ev) => { const b = ev.target.closest('button'); if (b?.dataset.k) { s.k = b.dataset.k; defecto(); pinta(); } else if (b?.dataset.l) { s.l = Math.max(.5, s.l + +b.dataset.l); pinta(); } };
     caja.onchange = (ev) => { const k = ev.target.dataset.c; if (!k) return; s[k] = k === 'n' ? +ev.target.value : ev.target.value; if (k === 'q') defecto(); pinta(); };
     pinta();
+    const sig = (await crudos('TODAS').catch(() => [])).filter((p) => (p.h === e || p.a === e) && aDatos(p.l || p.i.split('-')[0]) === l && new Date(p.d) > new Date()).sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, 3);
+    if (sig.length) el.querySelector('#sp-sig').innerHTML = '<h2>Próximos partidos</h2><section class="grupo">' + sig.map((p) => '<a class="fila" href="' + urlP(p.i) + '"><div>' + par(p.h, p.a, l) + '<div class="peq suave">' + cuando(p) + '</div></div><span class="verde peq">Ver pronóstico →</span></a>').join('') + '</section>';
+    const TJ = ((await json('jugadores/ligas.json').catch(() => null)) || []).includes(l) ? await datosJ(l).catch(() => null) : null;
+    if (TJ?.eq[e]) { const ju = el.querySelector('#sp-ju'), fr = { k: 'tiro', o: 'tot', n: 20 }, pj = () => { ju.innerHTML = '<h2>Jugadores</h2>' + rankingJ(TJ, l, fr, e); }; ju.onclick = (ev) => { if (clicRk(ev.target.closest('button'), fr)) pj(); }; ju.onchange = (ev) => { if (cambioRk(ev, fr)) pj(); }; pj(); }
   });
 
   // ---------- guardados, búsqueda y días en las listas ----------

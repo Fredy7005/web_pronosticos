@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../coeficientes.js';
 import '../modelo.js';
+import { rueda, completa } from './carrera.mjs';
 const DATOS = join(dirname(dirname(fileURLToPath(import.meta.url))), 'datos');
 const API = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const PARTIDOS = 60, MAX_POR_PASADA = 1200; // últimos partidos por equipo (toda la temporada); tope de descargas por pasada
@@ -41,6 +42,7 @@ let bajados = 0;
 async function una(l, EN) {
   const f = `jugadores/${l}.json`, D = lee(`liga/${l}.json`);
   const T = existsSync(join(DATOS, f)) ? lee(f) : { t: '', v: [], eq: {} };
+  if (T.t && T.t !== D.temporada) rueda(DATOS, l, T, D.temporada, D.partidos[0].d.slice(0, 10)); // la temporada que acaba pasa a la carrera de cada jugador
   if (T.t !== D.temporada) Object.assign(T, { t: D.temporada, v: [], eq: {}, n: 0 });
   if (T.n === D.partidos.length) return; // nada nuevo desde la última vez
   const meses = [...new Set(D.partidos.map((p) => p.d.slice(0, 7).replace('-', '')))], ev = [];
@@ -76,7 +78,7 @@ async function una(l, EN) {
         const J = (E.j[p.id] ??= { n: p.n, p: '', u: '', m: [] });
         if (e.d > J.u) { J.u = e.d; J.n = p.n; }
         if (p.p && p.p !== 'SUB') J.p = p.p;
-        if (p.min) J.m.push([e.d.slice(0, 10), rival, casa, p.min, p.tit, ...p.s]);
+        if (p.min) J.m.push(globalThis.SPM.filaJ(e.d.slice(0, 10), rival, casa, p));
       }
     }
   }
@@ -92,6 +94,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   mkdirSync(join(DATOS, 'jugadores'), { recursive: true });
   const ligas = process.argv[2] ? process.argv[2].split(',') : Object.keys(CON_JUGADORES), EN = existsSync(join(DATOS, 'envivo.json')) ? lee('envivo.json') : {};
   for (const l of ligas) if (CON_JUGADORES[l] && existsSync(join(DATOS, `liga/${l}.json`))) await una(l, EN).catch((e) => console.log(l, 'sin jugadores por ahora:', e.message));
+  try { completa(DATOS); } catch (e) { console.log('carreras:', e.message); }
   // Lista de ligas con datos, para que la web no pida archivos que no existen.
   writeFileSync(join(DATOS, 'jugadores', 'ligas.json'), JSON.stringify(readdirSync(join(DATOS, 'jugadores')).filter((f) => f !== 'ligas.json').map((f) => f.slice(0, -5))));
 }

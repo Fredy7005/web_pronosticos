@@ -2,7 +2,7 @@
 // Cada equipo tiene una fuerza (lo que hace y lo que recibe) en goles, tiros, tiros a puerta, córners, faltas y tarjetas,
 // que se corrige después de cada partido según el rival. También en «m»: los goles que las casas esperaban de él en sus partidos YA JUGADOS.
 // Con esas fuerzas, una regresión calcula lo que se espera de cada equipo. Las cuotas del propio partido no entran en «nuestro modelo».
-// Los números están en coeficientes.js: se ajustaron con las temporadas 2019/20 a 2025/26 (tiros y córners, desde 2021/22; ritmo de gol según el marcador, desde 2022/23), sin tocar la 2026/27. Los de jugadores, con la 2026/27.
+// Los números están en coeficientes.js: se ajustaron con las temporadas 2019/20 a 2025/26 (tiros y córners, desde 2021/22; ritmo de gol según el marcador, desde 2022/23), sin tocar la 2026/27. Los de jugadores (jugc, tit), con la 2026/27 y lo que hizo cada uno en las dos temporadas anteriores (datos/carrera), comprobado con partidos no usados en el ajuste. También con la 2026/27: eqj (jugadores que suelen salir, en tiros, faltas y tarjetas) y gol.vr (expulsiones en directo).
 (() => {
   const CO = globalThis.SPC, ES = ['g', 'st', 's', 'c', 'f', 'y'], KS = [...ES, 'm'];
   const RHO = -0.06; // corrige los marcadores bajos: hay menos 1-0 y más 1-1 de los que da Poisson
@@ -66,13 +66,13 @@
   // l: ritmo de gol de cada equipo con el marcador empatado. q: parte de los goles de antes del descanso.
   function goles(l, q = GO.p[0]) {
     const H = primera(l, q, 3); let R = null; const F = avanza(H.slice(), l, 1 - q, GO.r[1], 4);
-    return { ...tabla(F), F, l, partes: () => (R ??= partes(H, l, q)) };
+    return { ...tabla(F), F, l, q, partes: () => (R ??= partes(H, l, q)) };
   }
   // Retoca los marcadores lo justo para que sumen exactamente el 1X2, el más de 2,5 y el ambos marcan que se enseñan. Así todos los apartados dicen lo mismo.
   function cuadra(m, pr, over, btts) {
     const q = m.F.slice(), ob = [...pr, over, 1 - over, btts, 1 - btts], de = []; for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) de.push([i > j ? 0 : i === j ? 1 : 2, i + j > 2 ? 3 : 4, i && j ? 5 : 6]);
     for (let v = 0; v < 12; v++) for (const g of [0, 1, 2]) { const s = [0, 0, 0, 0, 0, 0, 0]; for (let n = 0; n < q.length; n++) s[de[n][g]] += q[n]; for (let n = 0; n < q.length; n++) q[n] *= ob[de[n][g]] / s[de[n][g]]; }
-    let R = null; return { ...tabla(q), F: q, l: m.l, partes: () => { if (!R) { const P = m.partes(), s = [0, 0, 0], f = (k) => '1X2'.indexOf(k[1]); for (const k in P.df) s[f(k)] += P.df[k]; R = { ...P, df: Object.fromEntries(Object.entries(P.df).map(([k, x]) => [k, x * pr[f(k)] / s[f(k)]])) }; } return R; } };
+    let R = null; return { ...tabla(q), F: q, l: m.l, q: m.q, partes: () => { if (!R) { const P = m.partes(), s = [0, 0, 0], f = (k) => '1X2'.indexOf(k[1]); for (const k in P.df) s[f(k)] += P.df[k]; R = { ...P, df: Object.fromEntries(Object.entries(P.df).map(([k, x]) => [k, x * pr[f(k)] / s[f(k)]])) }; } return R; } };
   }
   // Cada parte por separado, descanso/final y en qué parte hay más goles.
   function partes(H, l, q) {
@@ -99,6 +99,16 @@
   function deMedias(lh, la, q = GO.p[0]) {
     let x = [lh, la]; for (let i = 0; i < 4; i++) { const m = final(x, q, 2); let a = 0, b = 0; for (let j = 0; j < K; j++) for (let k = 0; k < K; k++) { a += j * m[j * K + k]; b += k * m[j * K + k]; } x = [x[0] * lh / a, x[1] * la / b]; }
     return goles(x, q);
+  }
+  // ---------- en directo ----------
+  // Lo que falta por jugar de cada parte según el minuto (goles de cada 5 minutos en 5.800 partidos; el último número es el añadido).
+  const RIT = [[0.72, 0.98, 0.94, 0.92, 0.98, 0.95, 0.91, 1, 1, 0.6], [0.81, 1, 0.89, 0.85, 0.86, 0.82, 0.89, 0.89, 0.94, 1.06]];
+  function falta(parte, min, extra) { const w = RIT[parte], t = w.reduce((s, x) => s + x, 0); if (extra) return w[9] * Math.max(0.15, 1 - extra / (parte ? 7 : 4)) / t; let s = 0; for (let i = 0; i < 9; i++) s += w[i] * Math.max(0, Math.min(1, i + 1 - min / 5)); return (s + w[9]) / t; }
+  // Probabilidades con el partido empezado. m: goles de partido() · g: marcador · parte 1 o 2 · min: minuto de esa parte (0 a 45) · extra: minutos de añadido · rojas: [local, visitante]
+  function enVivo(m, { g, parte, min, extra = 0, rojas = [0, 0] }) {
+    if (g[0] > 7 || g[1] > 7) return null; const d = Math.max(-2, Math.min(2, rojas[0] - rojas[1])), f = (n) => GO.vr[n > 0 ? 0 : 1] ** Math.abs(n), l = [m.l[0] * f(d), m.l[1] * f(-d)], P = desde(g[0], g[1]);
+    if (parte === 1) { avanza(P, l, m.q * falta(0, min, extra), GO.r[0], 4); avanza(P, l, 1 - m.q, GO.r[1], 5); } else avanza(P, l, (1 - m.q) * falta(1, min, extra), GO.r[1], 5);
+    return tabla(P);
   }
   // De la cuota a la probabilidad. Quitado el margen, las casas aún se quedan algo cortas con el favorito y con el empate: esto lo corrige.
   const afina = (t) => { const [a, b, c] = GO.o, e = [Math.exp(a * Math.log(t[0]) + b), Math.exp(a * Math.log(t[1]) + c), Math.exp(a * Math.log(t[2]))], s = e[0] + e[1] + e[2]; return e.map((x) => x / s); };
@@ -162,11 +172,12 @@
     const c = Math.sqrt(m[0] * m[1]), d = (m[0] / m[1]) ** 0.525; return [c * d, c / d]; // la regresión se queda algo corta con los favoritos: se separa un 5 % más
   }
   // Córners, tarjetas, faltas y tiros. mk: goles esperados según las cuotas, si las hay.
+  // D.aj: cuánto cambia lo esperado según los jugadores que suelen salir (datos/ajuste, lo prepara el robot antes de cada partido).
   function conteo(D, p, k, mk) {
-    if (p.ce) return p.ce[k] ? { mh: p.ce[k][0], ma: p.ce[k][1], ...CO.disp['x' + k], n: 10 } : null; // copas: ya viene calculado del robot
+    const J = D?.aj?.[p.i]?.[k] || [1, 1]; if (p.ce) return p.ce[k] ? { mh: p.ce[k][0] * J[0], ma: p.ce[k][1] * J[1], ...CO.disp['x' + k], n: 10 } : null; // copas: ya viene calculado del robot
     const S = fotoDe(D, p); if (!S || !S.st) return null;
     const m = [0, 1].map((z) => { const a = mk && Math.log(mk[z]), b = mk && Math.log(mk[1 - z]); return punto(CO[mk ? 'xm' : 'x'][k][z], [...S.x[z], ...(mk ? [a, b, Math.abs(a - b)] : [S.dg]), ...S.e[z], ...(S.r[k] || [])], S.off[k][z]); });
-    return { mh: m[0], ma: m[1], ...CO.disp[(mk ? 'xm' : 'x') + k], n: S.n[k] };
+    return { mh: m[0] * J[0], ma: m[1] * J[1], ...CO.disp[(mk ? 'xm' : 'x') + k], n: S.n[k] };
   }
   // Parte de los goles de esa liga que llega antes del descanso.
   function parte1(D, d) { let a = 0, b = 0; for (const xs of [D.previa || [], D.partidos || []]) for (const p of xs) { if (p.d >= d) continue; if (p.ht) { a += p.ht[0] + p.ht[1]; b += p.g[0] + p.g[1]; } } return b > 100 ? a / b : 0.444; }
@@ -237,14 +248,23 @@
   const CAMPOS = ['totalGoals', 'goalAssists', 'totalShots', 'shotsOnTarget', 'foulsCommitted', 'foulsSuffered', 'yellowCards', 'redCards', 'saves'];
   const minuto = (p) => { const m = /(\d+)/.exec((p.plays || []).find((x) => x.substitution)?.clock?.displayValue || ''); return m ? Math.min(90, +m[1]) : null; };
   function leerJugadores(resumen) {
+    const pen = {}, am = new Set(); for (const s of resumen.keyEvents || []) { const id = s.participants?.[0]?.athlete?.id; if (!id || s.shootout) continue; if (/^penalty/.test(s.type?.type || '')) pen[id] = (pen[id] || 0) + 1; if (/yellow/.test(s.type?.type || '')) am.add(id); }
     return (resumen.rosters || []).map((r) => ({
       id: r.team.id,
       j: (r.roster || []).filter((p) => p.athlete?.id && p.stats?.length).map((p) => {
         const s = Object.fromEntries(p.stats.map((x) => [x.name, x.value])), cambio = minuto(p);
+        if (am.has(p.athlete.id) || (p.plays || []).some((x) => x.yellowCard)) s.yellowCards = Math.max(1, s.yellowCards || 0); // con doble amarilla la fuente pone 0 amarillas y 1 roja
         const min = p.starter ? (p.subbedOut ? cambio ?? 70 : 90) : p.subbedIn ? 90 - (cambio ?? 70) : 0;
-        return { id: p.athlete.id, n: p.athlete.displayName, p: p.position?.abbreviation || '', tit: p.starter ? 1 : 0, min: min || (p.subbedIn ? 1 : 0), s: CAMPOS.map((c) => Math.max(0, s[c] || 0)) };
+        return { id: p.athlete.id, n: p.athlete.displayName, p: p.position?.abbreviation || '', tit: p.starter ? 1 : 0, min: min || (p.subbedIn ? 1 : 0), s: CAMPOS.map((c) => Math.max(0, s[c] || 0)), z: Math.max(0, ZONAS.indexOf(zona(p.position?.abbreviation === 'SUB' ? '' : p.position?.abbreviation || '')[0])), pen: pen[p.athlete.id] || 0 };
       })
     }));
+  }
+  // Cómo se guarda un partido de un jugador. Las dos últimas casillas (puesto y penaltis lanzados) solo si hay algo.
+  const filaJ = (dia, rival, casa, x) => [dia, rival, casa, x.min, x.tit, ...x.s, ...(x.z || x.pen ? [x.z] : []), ...(x.pen ? [x.pen] : [])];
+  // Alineación del resumen de ESPN: { id del jugador: puesto } de los titulares, o null si aún no ha salido.
+  function leerOnce(resumen) {
+    const o = {}; for (const r of resumen.rosters || []) { const ts = (r.roster || []).filter((p) => p.starter && p.athlete?.id); if (ts.length !== 11) return null; for (const p of ts) o[p.athlete.id] = p.position?.abbreviation || ''; }
+    return Object.keys(o).length === 22 ? o : null;
   }
   // ---------- mercados por jugador ----------
   // Cada partido de un jugador: [fecha, rival, en casa, minutos, titular, goles, asistencias, tiros, a puerta, faltas, recibidas, amarillas, rojas, paradas]
@@ -268,6 +288,39 @@
     const s = {}; for (const [e, E] of Object.entries(T.eq)) for (const J of Object.values(E.j)) for (const x of J.m) { const c = e + '|' + x[0] + '|' + x[1]; s[c] = (s[c] || 0) + x[7] + x[9] + x[10]; }
     const v = new Set(Object.keys(s).filter((c) => !s[c])); v.parte = v.size / (Object.keys(s).length || 1); return v;
   }
+  // ---------- carrera: lo que hizo el jugador en las dos temporadas anteriores, en cualquier liga ----------
+  // T.car = { d: día de referencia, m: { zona: media por minuto }, pen: { equipo: penaltis }, j: { id: [partidos, penaltis, zona, minutos de titular, peso, lo hecho y lo normal por estadística y memoria] } }
+  // Lo hecho se compara con lo normal de su puesto en la liga en la que jugaba. Lo reciente pesa más: a los 100 y a los 600 días vale la mitad.
+  const ZONAS = ['', 'POR', 'LAT', 'CEN', 'MED', 'EXT', 'DEL'], MEM = [100, 600], ME_MIN = 200, FIN = 5;
+  const queda = (d, h) => 0.5 ** (d / h);
+  function carrera(T, id, J, filas, dia, vale) {
+    const K = T.car, b = K.j[id] || [], dd = (new Date(dia) - new Date(K.d)) / 864e5, zu0 = b[2] || 0, o = {};
+    OTRAS.forEach((k, i) => { o[k] = MEM.map((h, q) => { const f = queda(dd, h), z = FIN + i * 4 + q * 2; return [(b[z] || 0) * f, (b[z + 1] || 0) * f]; }); });
+    let zu = zu0, a = (b[3] || 0) * queda(dd, ME_MIN), w = (b[4] || 0) * queda(dd, ME_MIN), pen = b[1] || 0;
+    for (const x of filas) {
+      const d = (new Date(dia) - new Date(x[0])) / 864e5, z = x[14] || zu || ZONAS.indexOf(linea(J.p)), mz = K.m[z]; if (x[14]) zu = x[14]; if (x[4]) { const f = queda(d, ME_MIN); a += f * x[3]; w += f; } pen += x[15] || 0;
+      if (mz) OTRAS.forEach((k, i) => { if (vale(x, k)) MEM.forEach((h, q) => { const f = queda(d, h); o[k][q][0] += f * x[MJ[k].c]; o[k][q][1] += f * x[3] * mz[i]; }); });
+    }
+    const v = (k, q) => Math.log((o[k][q][0] + 4) / (o[k][q][1] + 4));
+    return { v, zu, pen, min: Math.log((a + 160) / (w + 2) / 90), n: Math.min((b[0] || 0) + filas.length, 100) / 100, o, a, w, pj: (b[0] || 0) + filas.length };
+  }
+  // Resume la carrera de un jugador hasta un día, para guardarla al cambiar de temporada o de liga.
+  function resumeCarrera(T, id, J, dia) {
+    const vac = sinEstadisticas(T), e = Object.keys(T.eq).find((q) => T.eq[q].j[id] === J), c = carrera(T, id, J, J.m.filter((x) => x[0] < dia), dia, (x, k) => SEGURAS.includes(k) || !vac.has(e + '|' + x[0] + '|' + x[1])), r = (x) => Math.round(x * 100) / 100;
+    return [c.pj, r(c.pen), c.zu, Math.round(c.a), r(c.w), ...OTRAS.flatMap((k) => c.o[k].flatMap((x) => x.map(r)))];
+  }
+  // Variables de la carrera para un mercado. hz: puesto en el que juega ese día (0 si no se sabe: se toma el de siempre).
+  function deCarrera(C, k, hz, penEq) {
+    const suyas = k === 'part' ? ['gol', 'asis'] : [k], h = hz || C.zu;
+    return [...suyas.flatMap((q) => [C.v(q, 0), C.v(q, 1)]), ...OTRAS.filter((q) => !suyas.includes(q)).map((q) => C.v(q, 1)), C.pen / (penEq + 0.7), C.min, C.n, ...(h && C.zu ? [...[2, 3, 4, 5, 6].map((n) => +(h === n)), +(h > C.zu), +(h < C.zu)] : Array(7).fill(0))];
+  }
+  // Probabilidad de que salga de titular, antes de saberse la alineación. ds: últimos partidos del equipo · m: los del jugador
+  function deTitular(ds, m, dia, l, mt) {
+    const y = new Map(m.map((x) => [x[0], x])), u = ds.slice(-10).reverse().map((d) => y.get(d.slice(0, 10))), s = (i) => (u[i]?.[4] ? 1 : 0), b = (i) => (u[i] && !u[i][4] ? 1 : 0), n = u.length || 1, por = l === 'G' ? 1 : 0;
+    const peso = (h) => { let a = 0, w = 0; u.forEach((x, i) => { const f = 0.5 ** (i / h); w += f; a += f * (x?.[4] || 0); }); return a / (w || 1); }, am = m.reduce((z, x) => z + x[11], 0), r = u[0]?.[12] ? 1 : 0, r2 = !u[0] && u[1]?.[12] ? 1 : 0, cinco = u[0]?.[11] && am % 5 === 0 ? 1 : 0;
+    const hace = ds.length ? Math.min(21, (new Date(dia) - new Date(ds.at(-1).slice(0, 10))) / 864e5) : 7, corto = hace <= 4 ? 1 : 0;
+    return [1, s(0), s(1), s(2), s(3), s(4), s(5), b(0), b(1), b(2), (u[0]?.[3] || 0) / 90, peso(2), peso(6), por, por * s(0), por * peso(6), r, r2, cinco, corto, corto * s(0), hace / 21, hace / 21 * s(0), mt / 90, u.slice(0, 2).every((x) => !x) ? 1 : 0, n / 10, +(l === 'D'), +(l === 'F')];
+  }
   function calcJugadores(T, p, M, crudo) {
     const vac = sinEstadisticas(T), falta = (e, x, k) => vac.size > 0 && !SEGURAS.includes(k) && vac.has(e + '|' + x[0] + '|' + x[1]);
     const dia = p.d.slice(0, 10), rivalP = {}, media1 = {}, contra = {}, favor = {}, tot = {}, val = (x, Q) => x[Q.c] + (Q.c2 ? x[Q.c2] : 0), sumaV = (xs, Q) => xs.reduce((s, x) => s + val(x, Q), 0), minutos = (xs) => xs.reduce((s, x) => s + x[3], 0);
@@ -285,11 +338,12 @@
     return [[p.h, p.a], [p.a, p.h]].map(([e, rival], lado) => {
       const E = T.eq[e]; if (!E) return { e, js: [] };
       const ds = E.d.filter((d) => d.slice(0, 10) < dia), hace = (n) => (ds.at(-n) || ds[0] || '').slice(0, 10);
-      const js = Object.values(E.j).map((J) => {
+      const penEq = T.car ? (T.car.pen[e] || 0) + Object.values(E.j).reduce((s, J) => s + J.m.reduce((z, x) => z + (x[0] < dia && x[15] || 0), 0), 0) : 0;
+      const js = Object.entries(E.j).map(([id, J]) => {
         const m = J.m.filter((x) => x[0] < dia), l = puesto(J.p), pz = linea(J.p), tit = m.filter((x) => x[4]), ult = tit.filter((x) => x[0] >= hace(6));
-        if (ult.length < Math.min(2, ds.length) || J.u.slice(0, 10) < hace(3)) return null; // lleva semanas sin ser titular o sin ir convocado
+        if (M?.once ? !(id in M.once) && (ult.length < Math.min(2, ds.length) || J.u.slice(0, 10) < hace(3)) : ult.length < Math.min(2, ds.length) || J.u.slice(0, 10) < hace(3)) return null; // lleva semanas sin ser titular o sin ir convocado
         const mv = m.filter((x) => !falta(e, x, 'tiro')), deK = (k) => (SEGURAS.includes(k) ? m : mv), min = minutos(m), minV = minutos(mv), minK = (k) => (SEGURAS.includes(k) ? min : minV), mt = (minutos(tit) + 160) / (tit.length + 2), real = J.m.find((x) => x[1] === rival && Math.abs(new Date(x[0]) - new Date(dia)) <= 864e5);
-        const P = {}, sm = m.length || 1;
+        const P = {}, sm = m.length || 1, C = T.car && CO.jugc ? carrera(T, id, J, m, dia, (x, k) => !falta(e, x, k)) : null, hz = real ? real[14] || 0 : ZONAS.indexOf(linea(M?.once?.[id] || ''));
         // Lo que hace en cada estadística comparado con la media de su puesto
         const comp = (g) => OTRAS.map((k) => { const z = media1[g + k]; return z && z[0] ? Math.log((sumaV(deK(k), MJ[k]) + z[0] / z[1] * 700) / (minK(k) + 700) / (z[0] / z[1])) : 0; }), fino = comp(pz), grueso = pz === l ? fino : comp(l), fav = Math.log(M ? (lado ? M.m.la / M.m.lh : M.m.lh / M.m.la) : 1);
         for (const [k, Q] of Object.entries(MJ)) {
@@ -297,17 +351,28 @@
           const tasa = (q, pr) => { const z = media1[gr + q]; return (sumaV(deK(q), MJ[q]) + z[0] / z[1] * pr) / (minK(q) + pr); }, g = tot[k][0] / tot[k][1];
           const de = (C) => { const z = C?.[k]; return z ? (z.s + 6 * g) / (z.d.size + 6) / g : 1; }, ex = espera(k, lado), rel = ex ? ex / (g * de(favor[e])) : Q.riv ? de(contra[rival]) : 1;
           // Variables: media de su puesto, su media corta y larga, lo que se espera del equipo, minutos y tiros
-          const x = [1, Math.log(b[0] / b[1] * 90), Math.log(tasa(k, 450) * 90), Math.log(tasa(k, 2200) * 90), Math.log(rel), Math.log(mt / 90), l !== 'G' && completa ? Math.log(tasa('puerta', 540) * 90) : 0, l !== 'G' && completa ? Math.log(tasa('tiro', 540) * 90) : 0];
+          const x = [1, Math.log(b[0] / b[1] * 90), Math.log(tasa(k, 450) * 90), Math.log(tasa(k, 2200) * 90), Math.log(rel), Math.log(mt / 90), l !== 'G' && completa ? Math.log(Math.max(0.02, tasa('puerta', 540) * 90)) : 0, l !== 'G' && completa ? Math.log(Math.max(0.02, tasa('tiro', 540) * 90)) : 0];
           const base = b[0] / b[1], rec = (h, pr) => { let s = 0, c = 0; const mk = deK(k); mk.forEach((y, i) => { const w = 0.5 ** ((mk.length - 1 - i) / h); s += w * val(y, Q); c += w * y[3]; }); return Math.log((s + base * pr) / (c + pr) / base); }, rp = rivalP[rival + '|' + gr + k] || [0, 0];
           x.push(rec(3, 250), rec(8, 400), Math.log((rp[0] + base * 1500) / (rp[1] + 1500) / base), lado ? 0 : 1, tit.length / sm, (m.at(-1)?.[3] || 0) / 90, ...otras, +(l === 'D'), +(l === 'M'), +(l === 'F'), fav); x.push(x[16] ** 2, x[2] ** 2, x[16] * x[21], x[16] * x[22], x[13] * x[12], x[12] ** 2, +(pz === 'LAT'), +(pz === 'EXT')); // curvas: quien ya tira mucho no sube igual en todos los puestos
-          const co = CO.jug?.[k], v = co ? punto(co.b, x, 0) : tasa(k, Q.pr) * mt * rel;
-          P[k] = { x: Q.l.map((n) => alMenos(v, n, co ? co.r : Q.r)), media: sumaV(deK(k), Q) / (deK(k).length || 1), ult: deK(k).slice(-5).map((y) => val(y, Q)), real: real && !falta(e, real, k) ? val(real, Q) : null };
+          const cc = C && l !== 'G' && CO.jugc[k]; if (cc) x.push(...deCarrera(C, k, Math.max(0, hz), penEq));
+          const co = cc || CO.jug?.[k], v = co ? punto(co.b, x, 0) : tasa(k, Q.pr) * mt * rel; if (!Number.isFinite(v)) continue; // primeras jornadas: aún no hay con qué comparar
+          P[k] = { x: Q.l.map((n, i) => { const z = alMenos(v, n, co ? co.r : Q.r), c = co?.c?.[i]; return c ? sig(c[0] + c[1] * lt(z)) : z; }), media: sumaV(deK(k), Q) / (deK(k).length || 1), ult: deK(k).slice(-5).map((y) => val(y, Q)), real: real && !falta(e, real, k) ? val(real, Q) : null };
           if (crudo) P[k].v = x;
         }
-        return { n: J.n, l, tit: ult.length, de: Math.min(6, ds.length), pj: m.length, P, ...(crudo && { titular: real ? real[4] : 0 }) };
+        const vt = deTitular(ds, m, dia, l, mt), pt = M?.once ? +(id in M.once) : CO.tit ? 1 / (1 + 1 / punto(CO.tit, vt, 0)) : null;
+        return { J, id, n: J.n, l, pt, ...(crudo && { vt }), tit: ult.length, de: Math.min(6, ds.length), pj: m.length, P, ...(crudo && { titular: real ? real[4] : 0 }) };
       }).filter(Boolean);
       return { e, js };
     });
+  }
+  // Tiros, faltas y tarjetas de cada equipo según lo que hicieron en temporadas anteriores los jugadores que seguramente salgan.
+  // El equipo solo no sabe quién ha fichado: esto sí. { s: [local, visitante], f, y }: por cuánto se multiplica lo esperado.
+  function ajusteEquipos(T, p) {
+    if (!T?.car || !CO.eqj) return null; const q = calcJugadores(T, p, null, true); if (q.length !== 2 || q.some((x) => x.js.length < 11)) return null;
+    const ind = (x, k) => { let a = 0, b = 0; for (const j of x.js) { const v = j.P[k]?.v; if (!v || j.l === 'G' || v.length < 40) continue; const w = j.pt * Math.exp(v[1]); a += w * Math.exp(v[34]); b += w; } return b ? Math.log(a / b) : null; };
+    const R = {}; for (const [k, mio, otro, mas] of [['s', 'tiro', 'tiro'], ['f', 'falta', 'recibe'], ['y', 'amar', 'recibe', 'falta']]) {
+      const w = CO.eqj[k], v = [0, 1].map((z) => { const x = [ind(q[z], mio), ind(q[1 - z], otro), mas ? ind(q[z], mas) : 0]; return x.includes(null) ? null : Math.round(1e3 * Math.exp(w[0] + w[1] * x[0] + w[2] * x[1] + (w[3] || 0) * x[2])) / 1e3; }); if (!v.includes(null)) R[k] = v;
+    } return Object.keys(R).length ? R : null;
   }
   // ---------- duelos: cada jugador con el rival que suele tener enfrente ----------
   // Zona de un puesto de ESPN: [línea, lado]. LAT lateral, CEN central, MED medio, EXT extremo, DEL delantero.
@@ -372,5 +437,5 @@ function conAsistencias(ev, A) {
   }
   return R;
 }
-globalThis.SPM = { zona, parejas, duelos, sinEstadisticas, esGol, sucesos, leeAsistencias, conAsistencias, MJ, leerJugadores, calcJugadores, FAM, ES, nuevoEstado, equipo, descanso, suma, foto, cierra, fotoDe, sinMargen, afina, dato, matriz, goles, deMedias, ajustar, esperados, conteo, golesPropios, partido, opciones, descansoFinal, total, propio, gana, sobre, signo };
+globalThis.SPM = { zona, parejas, duelos, sinEstadisticas, esGol, sucesos, leeAsistencias, conAsistencias, MJ, leerJugadores, leerOnce, filaJ, calcJugadores, ajusteEquipos, resumeCarrera, zonaDe: (p) => ZONAS.indexOf(zona(p)[0]), FAM, ES, nuevoEstado, equipo, descanso, suma, foto, cierra, fotoDe, sinMargen, afina, dato, matriz, goles, deMedias, enVivo, ajustar, esperados, conteo, golesPropios, partido, opciones, descansoFinal, total, propio, gana, sobre, signo };
 })();

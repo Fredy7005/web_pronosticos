@@ -198,3 +198,22 @@ a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{ou
 .sp .due-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sp .due-d{background:var(--hondo);border-radius:10px;padding:8px 10px;min-width:0;font-size:12px;color:var(--suave)}
 .sp .due-d>span:first-child{display:block}.sp .due-d b{color:#fff;font-size:17px}.sp .due footer b{color:#fff}.sp .due footer b.verde{color:var(--verde)}
 .sp .due-u{display:flex;gap:3px;margin-top:5px}.sp .due-u i{flex:1;max-width:14px;height:14px;border-radius:3px;background:#334155}.sp .due-u .am{background:#facc15}
+
+/* Elegidos */
+.sp .ele-e{font-weight:700;color:#cbd5e1}.sp .ele.ok .ele-e{color:var(--verde)}.sp .ele.si{border-color:#10b981;background:#0b3b2e}.sp .ele.si .ele-e{color:#6ee7b7}.sp .ele.no .ele-e,.sp .ele.nj .ele-e{color:#94a3b8}.sp .ele.no{background:#1e293b}.sp .ele.no .pro b,.sp .ele.nj .pro b{color:#94a3b8}.sp .ele.nj{opacity:.6}.sp .ele footer{justify-content:space-between;border-top:1px solid var(--linea);padding-top:10px}.sp .ele-c{display:flex;align-items:center;gap:8px}.sp .ele-c input{width:72px;text-align:center;font-size:16px;color:#fff}.sp .ele .rojo{color:var(--rojo)}
+.sp .enls{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:flex-end}
+.aho{margin:14px auto 6px;max-width:520px;text-align:left}.aho h3{margin:0 0 8px;font-size:13px;font-weight:800;color:#fff;text-align:center}.aho-f{display:flex;align-items:baseline;gap:10px;padding:7px 2px;border-bottom:1px solid var(--linea,#1e293b);font-size:13px;color:#cbd5e1}.aho-f span{flex:1}.aho-f small{width:52px;text-align:right;color:#94a3b8}
+.mj .mj-ll{display:inline;color:#fff;font-size:inherit}
+.rkj td small{display:block;font-size:11px;color:#94a3b8;margin-top:2px}.rkj td small a{color:inherit;text-decoration:none}
+/* Selector de deporte y baloncesto */
+.dep{position:relative;flex:none}.dep-b{display:flex;align-items:center;gap:6px;background:#0f172a;border:1px solid rgba(52,211,153,.45);border-radius:12px;padding:5px 9px;font-size:17px;line-height:1.3}.dep-b i{font-style:normal;font-size:11px;color:#94a3b8}.dep-b:hover{border-color:#34d399}
+.dep-m{position:absolute;right:0;top:calc(100% + 10px);width:210px;background:#0f172a;border:1px solid #334155;border-radius:16px;padding:10px;box-shadow:0 20px 40px rgba(0,0,0,.55);z-index:60;display:flex;flex-direction:column;gap:4px}.dep-m[hidden]{display:none}
+.dep-m small{font-size:11px;font-weight:700;color:#94a3b8;padding:2px 8px 6px}.dep-m a{display:flex;align-items:center;gap:11px;padding:10px;border-radius:12px;border:1px solid transparent;color:#e2e8f0;font-size:14px}.dep-m a:hover{background:#1e293b}.dep-m a[aria-current]{background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.45)}.dep-m a span{font-size:19px}.dep-m a em{margin-left:auto;font-style:normal;font-weight:800;color:#34d399}
+.nb-l{width:32px;height:32px;object-fit:contain;flex:none;display:inline-block;vertical-align:middle}.nb-l.nb-s{width:22px;height:22px}.nb-l.nb-g{width:64px;height:64px}
+.sp .nb-m{display:flex;align-items:center;gap:12px;padding:3px 0;max-width:290px}.sp .nb-m .eq{flex:1}.sp .nb-r{font-size:17px;font-variant-numeric:tabular-nums}
+.nb-cab{text-align:center}.nb-eqs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-bottom:12px}.nb-eqs>*{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}.nb-eqs a b{color:#fff;font-size:15px}.nb-eqs small{color:#94a3b8}.nb-cab .barra-p{margin:12px auto 0}.nb-cab p{margin:0}
+.sp .nb-q{max-width:460px;margin:0 auto}.sp .nb-q th,.sp .nb-q td{padding:5px 7px;text-align:center}.sp .nb-q .izq{text-align:left}
+.nb-g2{display:grid;gap:14px;margin-bottom:14px}@media (min-width:768px){.nb-g2{grid-template-columns:1fr 1fr}}.sp .nb-g2 .panel{margin:0}
+.sp .nb-t h2{display:flex;align-items:center;gap:8px}.sp .nb-t td b{color:#fff}.sp .nb-t td small{display:block;font-size:11px;color:#94a3b8;font-weight:500}.sp .nb-t td.izq{white-space:normal;min-width:138px}.sp .nb-t td small.nb-ca{color:var(--ambar)}
+.sp .nb-t td.nb-si{background:#0b3b2e}.sp .nb-t td.nb-si b{color:#6ee7b7}.sp .nb-t td.nb-no{background:#141b2b}.sp .nb-t td.nb-no b{color:#8d99af}.sp .nb-nj td *{color:#64748b!important}
+@media (max-width:479px){.nb-l.nb-g{width:52px;height:52px}.sp .nb-t th,.sp .nb-t td{padding:8px 5px}.sp .nb-t td.izq{min-width:112px}.dep-m{right:-46px}}

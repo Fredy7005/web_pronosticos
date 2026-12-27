@@ -49,6 +49,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: node robot/pronosticos.mjs
+      - name: Baloncesto (NBA)
+        continue-on-error: true
+        timeout-minutes: 6
+        run: node robot/nba.mjs
       - name: Guardar los cambios
         run: |
           git config user.name 'github-actions[bot]'

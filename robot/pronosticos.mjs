@@ -3,7 +3,7 @@
 //   datos/pronosticos.json  las opciones más probables de cada próximo partido y cuánto ha acertado el modelo esta temporada
 // El calendario sale de datos/espn.json (resultados.mjs). No se conecta a nada.
 // Uso: node robot/pronosticos.mjs
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import '../coeficientes.js';
@@ -11,6 +11,7 @@ import '../modelo.js';
 import { slug } from './actualizar.mjs';
 import { prepara, GRUPO } from './copas.mjs';
 import { ponArbitros } from './arbitros.mjs';
+import { registro, PT_MIN } from './registro.mjs';
 const S = globalThis.SPM, DATOS = join(dirname(dirname(fileURLToPath(import.meta.url))), 'datos');
 const lee = (f, d) => { try { return JSON.parse(readFileSync(join(DATOS, f), 'utf8')); } catch (e) { if (d === undefined) throw e; return d; } };
 const guarda = (f, x) => writeFileSync(join(DATOS, f), JSON.stringify(x));
@@ -29,14 +30,22 @@ cal = cal.filter((p) => p.d > new Date(ahora - 4 * 36e5).toISOString() && !conCu
 // ---------- opciones de cada próximo partido ----------
 const FRANJAS = [[0.715, 0.87], [0.6, 0.715], [0.5, 0.6]]; // la más probable de cada franja, para poder elegir por cuota
 const NOMBRE_J = { gol: ['marca', 'marca 2 o más'], asis: ['da una asistencia'], part: ['marca o asiste', '2 o más entre goles y asistencias'], tiro: ['1 o más tiros', '2 o más tiros', '3 o más tiros'], puerta: ['1 o más tiros a puerta', '2 o más tiros a puerta'], falta: ['1 o más faltas', '2 o más faltas', '3 o más faltas'], recibe: ['recibe 1 o más faltas', 'recibe 2 o más faltas', 'recibe 3 o más faltas'], amar: ['ve amarilla'], par: ['2 o más paradas', '3 o más paradas', '4 o más paradas'] };
-const JUG = {}, jugs = (l) => (JUG[l] ??= existsSync(join(DATOS, `jugadores/${l}.json`)) ? lee(`jugadores/${l}.json`) : { eq: {} });
+const JUG = {}, jugs = (l) => (JUG[l] ??= existsSync(join(DATOS, `jugadores/${l}.json`)) ? { ...lee(`jugadores/${l}.json`), car: lee(`carrera/${l}.json`, null) } : { eq: {} });
+// Ajuste por jugadores: el de los partidos terminados no se toca; el de los que vienen se rehace en cada pasada
+mkdirSync(join(DATOS, 'ajuste'), { recursive: true });
+for (const l in LIGA) if (jugs(l).car && !GRUPO[l]) { // en las copas no mejora: hay pocos partidos de cada equipo
+  const F = lee(`ajuste/${l}.json`, null), J = F?.t === LIGA[l].temporada ? F : { t: LIGA[l].temporada, p: {} }, fin = new Set(LIGA[l].partidos.map((p) => p.i)), prox = [...I.proximos, ...cal].filter((p) => p.l === l && !fin.has(p.i)), hay = new Set([...fin, ...prox.map((p) => p.i)]);
+  for (const i in J.p) if (!hay.has(i)) delete J.p[i];
+  for (const p of [...LIGA[l].partidos.filter((p) => !(p.i in J.p)), ...prox.filter((p) => +new Date(p.d) > ahora || !(p.i in J.p))]) { const a = S.ajusteEquipos(jugs(l), p); J.p[p.i] = a || 0; }
+  guarda(`ajuste/${l}.json`, J); LIGA[l].aj = J.p;
+}
 const c85 = {}, gm = {}, ps = []; // gm: goles que espera nuestro modelo en los partidos con cuotas, para juntarlos con ellas en las listas
 for (const p of [...I.proximos, ...cal]) {
   const M = S.partido(LIGA[p.l] || null, p); if (!M) continue;
   if (!M.propio && M.n) gm[p.i] = [r3(M.n.lh), r3(M.n.la)];
   if (M.c.c) c85[p.i] = r3(S.total(M.c.c, 8.5));
   const ops = S.opciones(M, p);
-  if (LIGA[p.l]) for (const { e, js } of S.calcJugadores(jugs(p.l), p, M)) for (const j of js) if (j.tit >= 4) for (const k in j.P) j.P[k].x.forEach((x, n) => ops.push({ f: 'Jugadores', t: `${j.n} (${e === p.h ? '{H}' : '{A}'}): ${NOMBRE_J[k][n]}`, x }));
+  if (LIGA[p.l]) for (const { e, js } of S.calcJugadores(jugs(p.l), p, M)) for (const j of js) if (j.pt >= PT_MIN) for (const k in j.P) j.P[k].x.forEach((x, n) => ops.push({ f: 'Jugadores', t: `${j.n} (${e === p.h ? '{H}' : '{A}'}): ${NOMBRE_J[k][n]}`, x }));
   const o = [];
   S.FAM.forEach((f, fi) => { const xs = ops.filter((y) => y.f === f).sort((a, b) => b.x - a.x); for (const [a, b] of FRANJAS) { const y = xs.find((z) => z.x >= a && z.x < b); if (y) o.push([fi, y.t, r3(y.x)]); } });
   const q = { i: p.i, l: p.l, d: p.d, h: p.h, a: p.a, pr: M.pr.map(r3), o }; if (M.propio) q.e = 1; if (p.hc) q.hc = 1; ps.push(q);
@@ -58,7 +67,12 @@ for (const D of Object.values(LIGA)) for (const p of D.partidos) {
     q.n++; q.x += o.x; q.ok += +o.ok; b[0]++; b[1] += o.x; b[2] += +o.ok;
   }
 }
-for (const q of Object.values(fia)) { q.x = r3(q.x); for (const b of q.b) b[1] = r3(b[1]); }
+// Jugadores: los que salieron de titulares, con lo que se sabía antes de cada partido. Uno de cada tres partidos, para no tardar
+const fiaJ = {}; for (const l in LIGA) if (jugs(l).v) for (const p of LIGA[l].partidos.filter((_, i) => i % 3 === 0)) for (const { js } of S.calcJugadores(jugs(l), p, S.partido(LIGA[l], p), true)) for (const j of js) if (j.titular) for (const [k, P] of Object.entries(j.P)) if (P.real !== null) P.x.forEach((x, i) => {
+  if (x < 0.2) return; const ok = +(P.real >= S.MJ[k].l[i]), q = (fiaJ[k] ??= { n: 0, x: 0, ok: 0, b: [0, 0, 0, 0].map(() => [0, 0, 0]) }), b = q.b[Math.min(3, Math.floor(x * 5) - 1)]; q.n++; q.x += x; q.ok += ok; b[0]++; b[1] += x; b[2] += ok;
+});
+for (const q of [...Object.values(fia), ...Object.values(fiaJ)]) { q.x = r3(q.x); for (const b of q.b) b[1] = r3(b[1]); }
 guarda('proximos.json', { cal, c85, gm });
-guarda('pronosticos.json', { actualizado: new Date(ahora).toISOString(), ps, partidos: n, fia, duelo: { n: duelo.n, m: duelo.m.map((x) => r3(x / duelo.n)), c: duelo.c.map((x) => r3(x / duelo.n)) } });
+let reg = null; try { reg = registro({ S, lee, guarda, LIGA, jugs, ps, prox: [...I.proximos, ...cal], ahora }); } catch (e) { console.log('registro:', e.message); }
+guarda('pronosticos.json', { reg, actualizado: new Date(ahora).toISOString(), ps, partidos: n, fia, fiaJ, duelo: { n: duelo.n, m: duelo.m.map((x) => r3(x / duelo.n)), c: duelo.c.map((x) => r3(x / duelo.n)) } });
 console.log(cal.length, 'partidos sin cuotas todavía,', ps.length, 'con pronóstico,', n, 'partidos comprobados');
