@@ -23,7 +23,7 @@ if (!soloCalcular) try {
     else if (e.status.type.state !== 'post' && Date.parse(e.date) > ahora - 6 * 36e5) lista.push({ id: +e.id, f: e.date, L: +L.team.id, V: +V.team.id, neutral: c.neutralSite ? 1 : 0, tipo: e.season.type });
   }
   // 2. Bajas, y línea de la casa en los partidos de las próximas 36 horas
-  const inj = await pide('injuries'), b = {}; for (const t of inj.injuries || []) for (const i of t.injuries || []) { const id = +(i.athlete?.id || String(i.athlete?.links?.[0]?.href).match(/\/id\/(\d+)/)?.[1]); if (id) b[id] = { n: i.athlete.displayName, e: +t.id, s: i.status === 'Out' ? 'baja' : 'duda', v: i.details?.returnDate || '' }; } bajas = b;
+  bajas = B.leeBajas(await pide('injuries'));
   const antes = new Map(prox.map((m) => [m.id, m])); for (const m of lista) { m.c = antes.get(m.id)?.c; const falta = Date.parse(m.f) - ahora; if (falta > 0 && falta < 36 * 36e5) try { m.c = B.lee(await pide('summary?event=' + m.id)).c || m.c; } catch (e) { if (e.fin) throw e; } }
   prox = lista.sort((x, y) => x.f.localeCompare(y.f) || x.id - y.id);
 } catch (e) { console.log('NBA: sigo con lo que hay.', e.message); }
@@ -32,12 +32,11 @@ for (const a in T) { T[a].sort((x, y) => x.f.localeCompare(y.f) || x.id - y.id);
 
 // 3. Repaso en orden: qué se esperaba de cada partido con lo que se sabía antes, y qué pasó
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, ultT = Math.max(...Object.keys(T).map(Number)), H = {}, LOG = {}, TAB = {}; let corte = ini?.t === ultT;
-const filaJ = (j) => [j.id, j.n, j.p, r1(j.min), ...B.ES.map((k) => r2(j.mu[k]))], pre = (m, juega) => { const x = B.predice(S, m, juega); return { m: [r2(x.L), r2(x.V)], b: x.b2b, te: Object.fromEntries(['L', 'V'].map((z) => [z, Object.fromEntries(Object.entries(x.te[z]).map(([k, v]) => [k, r2(v)]))])), tit: x.tit, jL: x.jL.map(filaJ), jV: x.jV.map(filaJ) }; };
 for (const p of Object.values(T).flat()) {
   if (ini && p.t < ini.t) continue;
   if (p.t === ultT) {
     if (!corte) { corte = true; guarda('inicio.json', { t: ultT, S }); }
-    B.verano(S, p.t); const fue = new Map([...(p.L.j || []), ...(p.V.j || [])].map((a) => [a[0], a])), g = reg[p.id], x = g || pre({ L: p.L.id, V: p.V.id, f: p.f, neutral: p.neutral, tipo: p.tipo }, (id) => fue.has(id) && B.libre(fue.get(id)));
+    B.verano(S, p.t); const fue = new Map([...(p.L.j || []), ...(p.V.j || [])].map((a) => [a[0], a])), g = reg[p.id], x = g || B.pre(S, { L: p.L.id, V: p.V.id, f: p.f, neutral: p.neutral, tipo: p.tipo }, (id) => fue.has(id) && B.libre(fue.get(id)));
     const con = (l) => l.filter((j) => j[3] >= 12).map((j) => { const a = fue.get(j[0]); return [...j, ...(a && a[4] > 0 ? [a[4], ...B.ES.map((k) => a[B.POS[k]]), ...(p.x ? [p.x.q[j[0]] || [0, 0, 0, 0, 0, 0]] : [])] : [0])]; }), tot = (s) => s && Object.fromEntries(Object.entries(B.TE).map(([k, i]) => [k, s[i]]));
     (H[p.f.slice(0, 7)] ??= []).push({ id: p.id, f: p.f, L: p.L.id, V: p.V.id, pL: p.L.p, pV: p.V.p, qL: p.L.q, qV: p.V.q, m: x.m, jL: con(x.jL), jV: con(x.jV), c: p.c, r: g ? 1 : 0, tipo: p.tipo, te: x.te, tit: x.tit, ex: { ...(p.L.s && p.V.s ? { s: { L: tot(p.L.s), V: tot(p.V.s) } } : {}), ...(p.x ? { pc: p.x.pc, a10: p.x.a10, a20: p.x.a20 } : {}) } });
     for (const [a, b, casa] of [[p.L, p.V, 1], [p.V, p.L, 0]]) {
@@ -49,8 +48,7 @@ for (const p of Object.values(T).flat()) {
 }
 // 4. Próximos partidos. Lo que se dice antes de empezar queda guardado en registro.json y ya no se cambia después.
 for (const m of prox) {
-  const d = diaUS(Date.parse(m.f)), fuera = (id) => bajas[id]?.s === 'baja' && !(bajas[id].v && bajas[id].v < d), x = pre(m, (id) => !fuera(id));
-  const vale = (l, e) => l.filter((j) => { const a = S.E[e]?.ro[j[0]] ?? 1, cd = S.E[e]?.cd[j[0]] || 0; return j[3] >= 8 && cd < 0.7 && (a < 0.8 || S.J[j[0]].m >= 18); }); x.jL = vale(x.jL, m.L); x.jV = vale(x.jV, m.V);
+  const x = B.previa(S, m, bajas);
   if (Date.parse(m.f) > ahora || !reg[m.id]) { Object.assign(m, x); if (Date.parse(m.f) > ahora) reg[m.id] = { ...x, en: new Date(ahora).toISOString() }; } else Object.assign(m, { m: reg[m.id].m, b: reg[m.id].b, jL: reg[m.id].jL, jV: reg[m.id].jV, te: reg[m.id].te, tit: reg[m.id].tit });
 }
 const vivos = new Set([...prox.map((m) => m.id), ...(T[ultT] || []).map((p) => p.id)]); for (const id in reg) if (!vivos.has(+id)) delete reg[id];
@@ -69,5 +67,7 @@ for (const p of Object.values(H).flat()) {
 for (const k in FIA) for (const c of FIA[k]) c[1] = r1(c[1]); for (const k in ESP) for (const i of [1, 2]) ESP[k][i] = r1(ESP[k][i]);
 for (const k in H) guarda('hist-' + k + '.json', H[k]);
 guarda('web.json', { act: new Date(ahora).toISOString(), t: ultT, meses: Object.keys(H).sort(), lp: r2(S.lp), fia: FIA, esp: ESP, eq, bajas, prox }); guarda('registro.json', reg);
+// Lo aprendido, solo de los jugadores en plantilla: la web lo usa para recalcular un partido si cambia una baja a última hora
+const enPlantilla = new Set(Object.values(S.E).flatMap((e) => Object.keys(e.ro))); fs.writeFileSync(new URL('estado.json', D), JSON.stringify({ ...S, J: Object.fromEntries(Object.entries(S.J).filter(([id]) => enPlantilla.has(id))) }, (k, v) => (typeof v === 'number' ? +v.toPrecision(6) : v)));
 guarda('jugadores.json', Object.fromEntries(Object.entries(LOG).filter(([, j]) => j.s[0] / j.g >= 8).map(([id, j]) => [id, { ...j, u: j.u.slice(-15) }])));
 console.log('NBA:', nuevos, 'nuevos,', T[ultT].length, 'de la temporada,', prox.length, 'próximos,', Object.keys(bajas).length, 'bajas o dudas');

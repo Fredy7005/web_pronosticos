@@ -95,8 +95,8 @@
   const cali = (k, p) => { const c = C().cal[k] || [0, 1]; p = Math.max(1e-5, Math.min(1 - 1e-5, p)); return si(c[0] + c[1] * lg(p)); };
   const dobleCru = (j) => { const [a, b, c] = ['pts', 'reb', 'asi'].map((k) => jugMas(j, k, 10)); return [a * b + a * c + b * c - 2 * a * b * c, a * b * c]; }, doble = (j) => cali('dd', dobleCru(j)[0]), triple = (j) => Math.min(doble(j), cali('td', dobleCru(j)[1]));
   // Quién es el máximo del partido (si empatan se reparte) y duelo entre dos jugadores
-  function maximo(js, k) { const D = js.map((j) => { const d = dist(muDe(j, k), k); let s = 0; return { d, F: d.map((x) => { const a = s; s += x; return a + x / 2; }) }; }), v = D.map((a, i) => a.d.reduce((s, x, n) => s + x * D.reduce((q, b, l) => (l === i ? q : q * (b.F[n] ?? 1)), 1), 0)), t = suma(v, 99); return js.map((j, i) => [j, v[i] / t]).sort((a, b) => b[1] - a[1]); }
-  function duelo(a, b, k) { const x = dist(muDe(a, k), k), y = dist(muDe(b, k), k); let g = 0, e = 0, s = 0; x.forEach((p, i) => { g += p * s; e += p * (y[i] || 0); s += y[i] || 0; }); return [g, e, Math.max(0, 1 - g - e)]; }
+  function maximo(js, k, vs) { const D = js.map((j, i) => { const d = dis2(j, k, vs?.[i]); let s = 0; return { d, F: d.map((x) => { const a = s; s += x; return a + x / 2; }) }; }), v = D.map((a, i) => a.d.reduce((s, x, n) => s + x * D.reduce((q, b, l) => (l === i ? q : q * (b.F[n] ?? 1)), 1), 0)), t = suma(v, 99); return js.map((j, i) => [j, v[i] / t]).sort((a, b) => b[1] - a[1]); }
+  function duelo(a, b, k, va, vb) { const x = dis2(a, k, va), y = dis2(b, k, vb); let g = 0, e = 0, s = 0; for (let i = 0; i < Math.max(x.length, y.length); i++) { const p = x[i] || 0; g += p * s; e += p * (y[i] || 0); s += y[i] || 0; } return [g, e, Math.max(0, 1 - g - e)]; }
   // Un cuarto para un jugador: tit dice si se espera que salga de titular
   const muQ = (j, w, tit) => { const c = C().jq[w]; return Math.exp(c[0] + c[1] * Math.log(j.mu[w[0] === 'r' ? 'reb' : w[0] === 'a' ? 'asi' : 'pts']) + c[2] * (tit ? 1 : 0) + c[3] * Math.log(j.min / 30)); };
   const jugQ = (j, w, n, tit) => cali(w, 1 - suma(dist(muQ(j, w, tit), w), n));
@@ -165,6 +165,22 @@
     const p = (s.pickcenter || [])[0]; if (p?.overUnder) o.c = { casa: p.provider?.name, h: p.spread, t: p.overUnder, o: p.overOdds, u: p.underOdds, L: p.homeTeamOdds?.moneyLine, V: p.awayTeamOdds?.moneyLine, hL: p.homeTeamOdds?.spreadOdds, hV: p.awayTeamOdds?.spreadOdds };
     return o;
   }
+  // Jugador en directo. v: { h: lo que lleva en cada estadística, q: parte del partido que falta, dif: diferencia en el marcador, tit: titular esperado }
+  const vjX = (j, k, h, q, tit, dif) => { const e = j.mu[k] * (1 - q); return [1, Math.log((h + 1) / (e + 1)), Math.log(j.min / 30), tit ? 1 : 0, dif / 10 * (tit ? 1 : 0), dif / 10 * (tit ? 0 : 1), Math.log(j.mu[k])]; };
+  function quedaVivo(j, k, v) { const V = C().vj, T = V[k] || V.pts, x = vjX(j, k, v.h[k] || 0, v.q, v.tit, v.dif), f = (i) => Math.exp(Math.max(-1.5, Math.min(1, punto(T[i] || V.pts[i], x)))), p = Math.max(0, Math.min(2, 3 - 4 * v.q)), i = Math.min(1, Math.floor(p)), g = v.q > 0.75 ? 1 + (f(0) - 1) * (1 - v.q) * 4 : f(i) + (f(i + 1) - f(i)) * (p - i); return Math.max(0.001, j.mu[k] * v.q * g); }
+  function jugVivo(j, k, n, v) { const ks = COMB[k] || [k], h = ks.reduce((s, x) => s + (v.h[x] || 0), 0); if (h >= n) return 1; if (v.q <= 0) return 0; if (v.q >= 1) return jugMas(j, k, n); return Math.max(0, Math.min(1, 1 - suma(dist(ks.reduce((s, x) => s + quedaVivo(j, x, v), 0), k), n - h))); }
+  // Los demás mercados de jugador en directo. dis2: reparto de lo que hará al final, contando lo que ya lleva
+  const dis2 = (j, k, v) => { if (!v) return dist(muDe(j, k), k); const ks = COMB[k] || [k], h = ks.reduce((s, x) => s + (v.h[x] || 0), 0); return [...Array(h).fill(0), ...(v.q <= 0 ? [1] : dist(ks.reduce((s, x) => s + quedaVivo(j, x, v), 0), k))]; };
+  function dobleVivo(j, v) { const p = ['pts', 'reb', 'asi'].map((k) => jugVivo(j, k, 10, v)), [a, b, c] = p, ya = p.filter((x) => x === 1).length, d = a * b + a * c + b * c - 2 * a * b * c, t = a * b * c; return [ya > 1 ? 1 : ya ? d : Math.min(1, cali('dd', d)), ya > 2 ? 1 : ya > 1 ? t : Math.min(cali('dd', d), cali('td', t))]; }
+  // Cuarto en juego: null si ya acabó. ot: están en la prórroga
+  function jugQVivo(j, w, n, v) { const i = w[0] === 'q' ? +w[1] - 1 : 0, f = v.ot ? 0 : Math.max(0, Math.min(1, (v.q - (1 - (i + 1) / 4)) * 4)), h = v.h.q?.[IQ[w]] || 0; if (h >= n) return 1; if (f <= 0) return null; return f >= 1 ? jugQ(j, w, n, v.tit) : Math.max(0, 1 - suma(dist(Math.max(0.001, muQ(j, w, v.tit) * f), w), n - h)); }
+  // Bajas de ESPN: { jugador: { n, e: equipo, s: baja o duda, v: vuelta } }
+  const leeBajas = (inj) => { const b = {}; for (const t of inj.injuries || []) for (const i of t.injuries || []) { const id = +(i.athlete?.id || String(i.athlete?.links?.[0]?.href).match(/\/id\/(\d+)/)?.[1]); if (id) b[id] = { n: i.athlete.displayName, e: +t.id, s: i.status === 'Out' ? 'baja' : 'duda', v: i.details?.returnDate || '' }; } return b; };
+  const fuera = (bajas, f) => { const d = new Date(Date.parse(f) - 5 * 36e5).toISOString().slice(0, 10); return (id) => bajas[id]?.s === 'baja' && !(bajas[id].v && bajas[id].v < d); };
+  // Previsión tal como se guarda. La hacen igual el robot y la web (cuando cambia una baja a última hora).
+  const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, filaJ = (j) => [j.id, j.n, j.p, r1(j.min), ...ES.map((k) => r2(j.mu[k]))];
+  const pre = (S, m, juega) => { const x = predice(S, m, juega); return { m: [r2(x.L), r2(x.V)], b: x.b2b, te: Object.fromEntries(['L', 'V'].map((z) => [z, Object.fromEntries(Object.entries(x.te[z]).map(([k, v]) => [k, r2(v)]))])), tit: x.tit, jL: x.jL.map(filaJ), jV: x.jV.map(filaJ) }; };
+  function previa(S, m, bajas) { const no = fuera(bajas, m.f), x = pre(S, m, (id) => !no(id)), vale = (l, e) => l.filter((j) => { const a = S.E[e]?.ro[j[0]] ?? 1, cd = S.E[e]?.cd[j[0]] || 0; return j[3] >= 8 && cd < 0.7 && (a < 0.8 || S.J[j[0]].m >= 18); }); x.jL = vale(x.jL, m.L); x.jV = vale(x.jV, m.V); return x; }
   const RAROS = ['per', 'tl', 'tc']; // casi ninguna casa los ofrece: solo salen si se piden
   // Elegidos: jugadores con minutos seguros. La opción más probable de cada uno dentro del tramo de cuota justa, dos por partido como mucho.
   function elige(ms, a, b, k = '', duda = () => false) {
@@ -172,10 +188,10 @@
   }
   // Jugada a jugada resumido. pc: [lado, jugador] de la primera canasta en juego; a10 y a20: quién llega antes; q: puntos por cuarto, y rebotes y asistencias del primero
   function jugadas(s) { const c = s.header.competitions[0], L = +c.competitors.find((x) => x.homeAway === 'home').team.id, o = { q: {} }, de = (id) => (o.q[id] ??= [0, 0, 0, 0, 0, 0]);
-  for (const p of s.plays || []) { const q = Math.min(4, p.period?.number || 1), a = (p.participants || []).map((x) => +x.athlete?.id), z = +p.team?.id === L ? 'L' : 'V', tl = /free throw/i.test(p.type?.text || '') || /free throw/i.test(p.text || '');
-    if (p.scoringPlay && a[0]) { de(a[0])[q - 1] += p.scoreValue || 0; if (!tl && !o.pc) o.pc = [z, a[0]]; if (!tl && q === 1 && a[1] && /assist/i.test(p.text || '')) de(a[1])[5]++; }
+  for (const p of s.plays || []) { const q = p.period?.number || 1, a = (p.participants || []).map((x) => +x.athlete?.id), z = +p.team?.id === L ? 'L' : 'V', tl = /free throw/i.test(p.type?.text || '') || /free throw/i.test(p.text || '');
+    if (p.scoringPlay && a[0]) { if (q <= 4) de(a[0])[q - 1] += p.scoreValue || 0; if (!tl && !o.pc) o.pc = [z, a[0]]; if (!tl && q === 1 && a[1] && /assist/i.test(p.text || '')) de(a[1])[5]++; }
     if (q === 1 && /rebound/i.test(p.type?.text || '') && a[0]) de(a[0])[4]++;
     for (const [k, n] of [['a10', 10], ['a20', 20]]) if (!o[k]) { if (p.homeScore >= n) o[k] = 'L'; else if (p.awayScore >= n) o[k] = 'V'; } }
   return o; }
-  globalThis.SPB = { RAROS, TE, LQ, IQ, MARG, trozo, dist, cali, dobleCru, doble, triple, maximo, duelo, muQ, jugQ, pcX, primera, antes, teMas, teQuien, especiales, hizoQ, cuantos10, jugadas, lg, si, lee, elige, enVivo, libre, LJ, mercados, deFila, hizo, ES, COMB, POS, K, nuevo, mete, predice, gana, cubre, masDe, equipoMas, jugMas, muDe, cruda, margen, total, dia, eqX, minX, jugX, ritmo, tipo, fi, verano };
+  globalThis.SPB = { dis2, dobleVivo, jugQVivo, vjX, quedaVivo, jugVivo, leeBajas, fuera, pre, previa, RAROS, TE, LQ, IQ, MARG, trozo, dist, cali, dobleCru, doble, triple, maximo, duelo, muQ, jugQ, pcX, primera, antes, teMas, teQuien, especiales, hizoQ, cuantos10, jugadas, lg, si, lee, elige, enVivo, libre, LJ, mercados, deFila, hizo, ES, COMB, POS, K, nuevo, mete, predice, gana, cubre, masDe, equipoMas, jugMas, muDe, cruda, margen, total, dia, eqX, minX, jugX, ritmo, tipo, fi, verano };
 })();
